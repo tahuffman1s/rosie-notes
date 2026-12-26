@@ -8,7 +8,9 @@
 
 use super::{Msg, Notes, Screen};
 use crate::ink::{Ink, Stroke};
-use rosie_app::rosie_platform::{nav_key, retry_busy, Event, Key, TouchPhase, SUSPEND_RETRIES, SUSPEND_RETRY_GAP};
+use rosie_app::rosie_platform::{
+    nav_key, retry_busy, Event, Key, TouchPhase, SUSPEND_RETRIES, SUSPEND_RETRY_GAP,
+};
 use rosie_app::rosie_ui::canvas::Canvas;
 use rosie_app::rosie_ui::icons::Icon;
 use rosie_app::rosie_ui::refresh::Change;
@@ -75,7 +77,9 @@ fn paint_stroke(c: &mut tusche::Canvas, origin: (i32, i32), s: &Stroke) {
     match s.pts.as_slice() {
         [] => {}
         [p] => paint_dot(c, at(*p)),
-        pts => pts.windows(2).for_each(|w| c.line(at(w[0]), at(w[1]), PEN, tusche::Ink::Black)),
+        pts => pts
+            .windows(2)
+            .for_each(|w| c.line(at(w[0]), at(w[1]), PEN, tusche::Ink::Black)),
     }
 }
 
@@ -106,7 +110,9 @@ impl Widget<Msg> for PageView {
     }
     fn tap(&self, x: i32, y: i32) -> Option<(Msg, Rect)> {
         // Reached only when the SDK's loop has the input: go back to reading it here.
-        self.r.contains(x, y).then(|| (Msg::InkResume, Rect::new(x, y, 0, 0)))
+        self.r
+            .contains(x, y)
+            .then(|| (Msg::InkResume, Rect::new(x, y, 0, 0)))
     }
 }
 
@@ -127,7 +133,8 @@ impl Notes {
                 let ink = o.ink.as_ref();
                 (
                     self.status.clone().unwrap_or_else(|| o.title("New note")),
-                    ink.map(|i| i.page(o.ink_page).strokes.clone()).unwrap_or_default(),
+                    ink.map(|i| i.page(o.ink_page).strokes.clone())
+                        .unwrap_or_default(),
                     o.ink_page,
                     ink.map_or(1, |i| i.pages.len()).max(o.ink_page + 1),
                     ink.is_some_and(Ink::can_undo),
@@ -168,7 +175,16 @@ impl Notes {
                     .grey(grey(page > 0))
                     .el(),
             )
-            .push(sized(Some(64), None, label(format!("{}/{}", page + 1, pages), LABEL).center().el()).el())
+            .push(
+                sized(
+                    Some(64),
+                    None,
+                    label(format!("{}/{}", page + 1, pages), LABEL)
+                        .center()
+                        .el(),
+                )
+                .el(),
+            )
             .push(icon_button(Icon::Hero("chevron-right"), Msg::InkPage(1)).el())
             .gap(S)
             .cross(Cross::Center)
@@ -193,7 +209,10 @@ impl Notes {
         };
         if o.ink.is_none() {
             let saved = o.path.as_ref().and_then(|p| self.store.read_ink(p));
-            let mut ink = saved.as_deref().and_then(Ink::from_text).unwrap_or_else(|| new_ink(size));
+            let mut ink = saved
+                .as_deref()
+                .and_then(Ink::from_text)
+                .unwrap_or_else(|| new_ink(size));
             ink.mark_saved();
             // Go on where the writing ends.
             o.ink_page = ink.pages.iter().rposition(|p| !p.is_empty()).unwrap_or(0);
@@ -223,7 +242,10 @@ impl Notes {
             if ink.is_empty() {
                 return true;
             }
-            match self.store.create(super::INK_NOTE, "md", None, &o.editor.text()) {
+            match self
+                .store
+                .create(super::INK_NOTE, "md", None, &o.editor.text())
+            {
                 Ok(p) => {
                     o.path = Some(p);
                     o.editor.mark_saved();
@@ -273,7 +295,11 @@ impl Notes {
             Msg::InkPage(d) => {
                 // A page after the last is there to be written on; left empty it is not kept.
                 let last = ink.pages.len() - 1;
-                let most = if ink.pages[last].is_empty() { last } else { last + 1 };
+                let most = if ink.pages[last].is_empty() {
+                    last
+                } else {
+                    last + 1
+                };
                 o.ink_page = (o.ink_page as isize + d).clamp(0, most as isize) as usize;
                 ink.ensure_page(o.ink_page);
             }
@@ -398,7 +424,13 @@ impl Notes {
             }
             for ev in events {
                 match ev {
-                    Event::Touch { id, phase: TouchPhase::Down, x, y, .. } => {
+                    Event::Touch {
+                        id,
+                        phase: TouchPhase::Down,
+                        x,
+                        y,
+                        ..
+                    } => {
                         if pen.is_some() || press.is_some() {
                             continue;
                         }
@@ -416,7 +448,9 @@ impl Notes {
                             erased |= self.erase(&mut tc, ta, p, p);
                         }
                     }
-                    Event::Touch { id, phase, x, y, .. } => {
+                    Event::Touch {
+                        id, phase, x, y, ..
+                    } => {
                         let up = phase == TouchPhase::Up;
                         if let Some((pid, x0, y0)) = press.filter(|p| p.0 == id) {
                             if up {
@@ -446,7 +480,12 @@ impl Notes {
                             *last = p;
                             erased |= self.erase(&mut tc, ta, from, p);
                         } else if stroke.push(p.0, p.1) {
-                            tc.line((a.x + last.0, a.y + last.1), (a.x + p.0, a.y + p.1), PEN, tusche::Ink::Black);
+                            tc.line(
+                                (a.x + last.0, a.y + last.1),
+                                (a.x + p.0, a.y + p.1),
+                                PEN,
+                                tusche::Ink::Black,
+                            );
                             *last = p;
                         }
                         if up {
@@ -469,12 +508,19 @@ impl Notes {
                             }
                         }
                     }
-                    Event::Key { key, down: true, .. } => {
+                    Event::Key {
+                        key, down: true, ..
+                    } => {
                         if let Some(e) = key_end(key) {
                             break 'run e;
                         }
                     }
-                    Event::Typed { code, down: true, mods, .. } => {
+                    Event::Typed {
+                        code,
+                        down: true,
+                        mods,
+                        ..
+                    } => {
                         if let Some(e) = nav_key(code, mods).and_then(key_end) {
                             break 'run e;
                         }
@@ -520,7 +566,13 @@ impl Notes {
 
     /// Rub out what the eraser passes over on its way from `from` to `to` (page
     /// coordinates), and draw that part of the page again.
-    fn erase(&mut self, tc: &mut tusche::Canvas, a: tusche::Rect, from: (i32, i32), to: (i32, i32)) -> bool {
+    fn erase(
+        &mut self,
+        tc: &mut tusche::Canvas,
+        a: tusche::Rect,
+        from: (i32, i32),
+        to: (i32, i32),
+    ) -> bool {
         let Some(o) = self.open.as_mut() else {
             return false;
         };

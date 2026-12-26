@@ -1,0 +1,2 @@
+# The note as it is read: opening one shows this.
+tap 300 230

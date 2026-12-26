@@ -52,10 +52,16 @@ pub struct ReadLine {
 
 /// The classifier's best answer for one atom, and ln of how sure it is.
 fn top_class(page: &PageInk, a: &Atom) -> (char, f32) {
-    let strokes: Vec<&[(f32, f32)]> = a.strokes.iter().map(|&s| page.paths[s].pts.as_slice()).collect();
+    let strokes: Vec<&[(f32, f32)]> = a
+        .strokes
+        .iter()
+        .map(|&s| page.paths[s].pts.as_slice())
+        .collect();
     let net = Net::get();
     let lp = net.classify(&raster::render(&strokes));
-    let best = (0..lp.len()).max_by(|a, b| lp[*a].total_cmp(&lp[*b])).unwrap_or(0);
+    let best = (0..lp.len())
+        .max_by(|a, b| lp[*a].total_cmp(&lp[*b]))
+        .unwrap_or(0);
     (net.classes[best], lp[best])
 }
 
@@ -65,7 +71,8 @@ fn task_box(page: &PageInk, line: &LineInk) -> Option<bool> {
     let a = line.atoms.first()?;
     let side = a.w().max(a.h());
     // About as big as a letter, and about square (a tick may fly out of it).
-    if side < 0.4 * line.cap || side > 2.0 * line.cap || a.w() < 0.5 * a.h() || a.h() < 0.4 * a.w() {
+    if side < 0.4 * line.cap || side > 2.0 * line.cap || a.w() < 0.5 * a.h() || a.h() < 0.4 * a.w()
+    {
         return None;
     }
     let (c, lp) = top_class(page, a);
@@ -172,7 +179,8 @@ fn with_marks(words: &[Word], covered: &dyn Fn(&Word) -> (bool, bool)) -> String
     out
 }
 
-/// Read every line of the page. `on_line(i)` is called after line `i` was read.
+/// Read every line of the page. `on_line(i)` is called as the lines are got through,
+/// with the number of the last one done so far.
 pub fn read(page: &PageInk, on_line: &mut dyn FnMut(usize)) -> Vec<ReadLine> {
     read_with(page, &Params::default(), on_line)
 }
@@ -185,7 +193,47 @@ pub fn read_with(page: &PageInk, p: &Params, on_line: &mut dyn FnMut(usize)) -> 
         .map(|l| l.cap)
         .collect();
     caps.sort_by(|a, b| a.total_cmp(b));
-    let typical = caps.get(caps.len() / 2).copied().unwrap_or(0.6 * page.pitch);
+    let typical = caps
+        .get(caps.len() / 2)
+        .copied()
+        .unwrap_or(0.6 * page.pitch);
+    // Looking at the lines takes the time (the classifier): they are looked at side by
+    // side, on as many threads as there are processors, this one among them. Reading
+    // them then goes line by line, since a line's sentence may go on from the one before.
+    let jobs = std::sync::atomic::AtomicUsize::new(0);
+    let looked: Vec<std::sync::OnceLock<(Kind, usize, decode::Prepared)>> = page
+        .lines
+        .iter()
+        .map(|_| std::sync::OnceLock::new())
+        .collect();
+    let look = |report: &mut dyn FnMut(usize)| loop {
+        let i = jobs.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let Some(line) = page.lines.get(i) else { break };
+        let (kind, taken) = if line.rule {
+            (Kind::Rule, 0)
+        } else {
+            marker(page, line)
+        };
+        let _ = looked[i].set((kind, taken, decode::prepare(page, line, taken, p)));
+        report(i);
+    };
+    let helpers = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(4)
+        .min(page.lines.len().max(1))
+        - 1;
+    std::thread::scope(|s| {
+        for _ in 0..helpers {
+            s.spawn(|| look(&mut |_| {}));
+        }
+        // This thread tells how far all of them have come.
+        look(&mut |_| {
+            let done = jobs
+                .load(std::sync::atomic::Ordering::Relaxed)
+                .min(page.lines.len());
+            on_line(done.saturating_sub(1));
+        });
+    });
     let mut out: Vec<ReadLine> = Vec::new();
     for (i, line) in page.lines.iter().enumerate() {
         if line.rule {
@@ -199,27 +247,35 @@ pub fn read_with(page: &PageInk, p: &Params, on_line: &mut dyn FnMut(usize)) -> 
                 row: line.row,
                 rows: 1,
             });
-            on_line(i);
             continue;
         }
-        let (mut kind, taken) = marker(page, line);
+        let Some((kind, _, pre)) = looked[i].get() else {
+            continue;
+        };
+        let mut kind = kind.clone();
         // A sentence starts where a block does, and after a full stop.
         let after_gap = out.last().is_none_or(|l| line.row > l.row + l.rows);
         let fresh = kind != Kind::Text
             || after_gap
-            || out.last().is_none_or(|l| l.kind != Kind::Text || l.text.ends_with(['.', '!', '?', ':']));
+            || out
+                .last()
+                .is_none_or(|l| l.kind != Kind::Text || l.text.ends_with(['.', '!', '?', ':']));
         // A line that follows another without a row left empty may go on with its sentence.
         let before = out
             .last()
             .filter(|l| !after_gap && !fresh && l.kind == Kind::Text)
             .and_then(|l| l.text.rsplit(' ').next())
             .filter(|w| w.chars().all(|c| c.is_ascii_alphabetic() || c == '\''));
-        let mut words = decode::decode(page, line, taken, fresh, before, p);
+        let mut words = decode::decode(line, pre, fresh, before, p);
         // "1." or "2)" before more words is the number of an item.
         if kind == Kind::Text && words.len() > 1 {
             let first = &words[0].text;
             let digits = first.trim_end_matches(['.', ')']);
-            if digits.len() < first.len() && !digits.is_empty() && digits.len() <= 3 && digits.chars().all(|c| c.is_ascii_digit()) {
+            if digits.len() < first.len()
+                && !digits.is_empty()
+                && digits.len() <= 3
+                && digits.chars().all(|c| c.is_ascii_digit())
+            {
                 kind = Kind::Number(digits.to_string());
                 words.remove(0);
             }
@@ -240,9 +296,16 @@ pub fn read_with(page: &PageInk, p: &Params, on_line: &mut dyn FnMut(usize)) -> 
         let unders: Vec<(f32, f32)> = line
             .marks
             .iter()
-            .filter_map(|m| if let Mark::Under(a, b) = m { Some((*a, *b)) } else { None })
+            .filter_map(|m| {
+                if let Mark::Under(a, b) = m {
+                    Some((*a, *b))
+                } else {
+                    None
+                }
+            })
             .collect();
-        let whole = |m: &(f32, f32)| m.0 <= line.x0() + 0.12 * width && m.1 >= line.x1() - 0.12 * width;
+        let whole =
+            |m: &(f32, f32)| m.0 <= line.x0() + 0.12 * width && m.1 >= line.x1() - 0.12 * width;
         let whole_unders = unders.iter().filter(|m| whole(m)).count();
         let mut bold_marks = unders.clone();
         if kind == Kind::Text {
@@ -262,7 +325,10 @@ pub fn read_with(page: &PageInk, p: &Params, on_line: &mut dyn FnMut(usize)) -> 
         };
         let covered = |w: &Word| {
             let bold = bold_marks.iter().any(|m| over(w, m));
-            let struck = line.marks.iter().any(|m| matches!(m, Mark::Through(a, b) if over(w, &(*a, *b))));
+            let struck = line
+                .marks
+                .iter()
+                .any(|m| matches!(m, Mark::Through(a, b) if over(w, &(*a, *b))));
             (bold, struck)
         };
         out.push(ReadLine {
@@ -275,8 +341,8 @@ pub fn read_with(page: &PageInk, p: &Params, on_line: &mut dyn FnMut(usize)) -> 
             row: line.row,
             rows: line.rows,
         });
-        on_line(i);
     }
+    on_line(page.lines.len().saturating_sub(1));
     out
 }
 
@@ -310,18 +376,23 @@ pub fn markdown(lines: &[ReadLine], page: &PageInk) -> String {
     let mut list_base: Option<usize> = None;
     for l in lines {
         let goes_on = match &prev {
-            Some(p) if l.row <= p.row + p.rows && l.kind == Kind::Text && no_room(p.x1, l) => match p.kind {
-                Kind::Text | Kind::Quote => true,
-                // under an item's text, not under its marker
-                Kind::Bullet | Kind::Number(_) | Kind::Task(_) => l.x0 >= p.text_x0 - 0.3 * page.pitch,
-                _ => false,
-            },
+            Some(p) if l.row <= p.row + p.rows && l.kind == Kind::Text && no_room(p.x1, l) => {
+                match p.kind {
+                    Kind::Text | Kind::Quote => true,
+                    // under an item's text, not under its marker
+                    Kind::Bullet | Kind::Number(_) | Kind::Task(_) => {
+                        l.x0 >= p.text_x0 - 0.3 * page.pitch
+                    }
+                    _ => false,
+                }
+            }
             _ => false,
         };
         if let (true, Some(p), Some((text, _))) = (goes_on, prev.as_mut(), blocks.last_mut()) {
             if !l.text.is_empty() {
                 // A word broken at the end of the line is one word again.
-                let broken = text.ends_with('-') && text.chars().rev().nth(1).is_some_and(char::is_alphabetic);
+                let broken = text.ends_with('-')
+                    && text.chars().rev().nth(1).is_some_and(char::is_alphabetic);
                 if broken && l.text.starts_with(char::is_lowercase) {
                     text.pop();
                 } else {
@@ -346,7 +417,10 @@ pub fn markdown(lines: &[ReadLine], page: &PageInk) -> String {
                 Kind::Task(false) => "- [ ] ".into(),
                 _ => "- ".into(),
             };
-            blocks.push((format!("{pad}{mark}{}", l.text).trim_end().to_string(), true));
+            blocks.push((
+                format!("{pad}{mark}{}", l.text).trim_end().to_string(),
+                true,
+            ));
         } else {
             list_base = None;
             let text = match &l.kind {
@@ -417,7 +491,13 @@ mod tests {
             line(Kind::Task(true), "eggs", 40.0, 200.0, 3),
             line(Kind::Number("1".into()), "first", 42.0, 200.0, 4),
             // a row left empty, then a paragraph of two full lines and a short one
-            line(Kind::Text, "This goes on to the edge of the", 40.0, 760.0, 6),
+            line(
+                Kind::Text,
+                "This goes on to the edge of the",
+                40.0,
+                760.0,
+                6,
+            ),
             line(Kind::Text, "page and on, a hyphen-", 40.0, 700.0, 7),
             line(Kind::Text, "ated word. End.", 40.0, 300.0, 8),
             line(Kind::Text, "A new one.", 40.0, 250.0, 9),
@@ -433,9 +513,21 @@ mod tests {
     #[test]
     fn an_item_goes_on_under_its_text_only() {
         let lines = vec![
-            line(Kind::Bullet, "a long item that reaches the edge", 40.0, 780.0, 0),
+            line(
+                Kind::Bullet,
+                "a long item that reaches the edge",
+                40.0,
+                780.0,
+                0,
+            ),
             line(Kind::Text, "and goes on", 92.0, 300.0, 1),
-            line(Kind::Bullet, "another that reaches the edge too", 40.0, 780.0, 2),
+            line(
+                Kind::Bullet,
+                "another that reaches the edge too",
+                40.0,
+                780.0,
+                2,
+            ),
             line(Kind::Text, "Not part of it", 40.0, 300.0, 3),
         ];
         assert_eq!(

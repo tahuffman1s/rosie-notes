@@ -73,14 +73,17 @@ fn item_start(line: &str) -> Option<(usize, Marker, &str)> {
         .chars()
         .map(|c| if c == '\t' { 4 } else { 1 })
         .sum();
-    let (marker, rest) = if let Some(r) = ["- ", "* ", "+ "].iter().find_map(|b| t.strip_prefix(b)) {
+    let (marker, rest) = if let Some(r) = ["- ", "* ", "+ "].iter().find_map(|b| t.strip_prefix(b))
+    {
         (Marker::Bullet, r)
     } else {
         let digits = t.chars().take_while(char::is_ascii_digit).count();
         if digits == 0 || digits > 9 {
             return None;
         }
-        let r = t[digits..].strip_prefix(". ").or_else(|| t[digits..].strip_prefix(") "))?;
+        let r = t[digits..]
+            .strip_prefix(". ")
+            .or_else(|| t[digits..].strip_prefix(") "))?;
         (Marker::Number(t[..digits].to_string()), r)
     };
     if marker == Marker::Bullet {
@@ -178,7 +181,10 @@ pub fn parse(text: &str, plain: bool) -> Vec<Placed> {
         }
         let indent = raw.len() - raw.trim_start().len();
         let hashes = t.chars().take_while(|c| *c == '#').count();
-        if (1..=6).contains(&hashes) && indent < 4 && (t.len() == hashes || t[hashes..].starts_with(' ')) {
+        if (1..=6).contains(&hashes)
+            && indent < 4
+            && (t.len() == hashes || t[hashes..].starts_with(' '))
+        {
             close(&mut open, &mut out);
             levels.clear();
             let body = t[hashes..].trim().trim_end_matches('#').trim_end();
@@ -271,7 +277,10 @@ pub fn inline(text: &str, base: Face) -> Vec<Span> {
         }
         false
     };
-    let word_char = |i: Option<usize>| i.and_then(|i| chars.get(i)).is_some_and(|c| c.is_alphanumeric());
+    let word_char = |i: Option<usize>| {
+        i.and_then(|i| chars.get(i))
+            .is_some_and(|c| c.is_alphanumeric())
+    };
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
@@ -302,7 +311,9 @@ pub fn inline(text: &str, base: Face) -> Vec<Span> {
         }
         let two = next == Some(c);
         if (c == '*' || c == '_') && two {
-            let opens = !face.bold && chars.get(i + 2).is_some_and(|n| !n.is_whitespace()) && closes_later(i + 2, &[c, c]);
+            let opens = !face.bold
+                && chars.get(i + 2).is_some_and(|n| !n.is_whitespace())
+                && closes_later(i + 2, &[c, c]);
             if face.bold || opens {
                 flush(&mut cur, face, &mut out);
                 face.bold = !face.bold;
@@ -322,7 +333,10 @@ pub fn inline(text: &str, base: Face) -> Vec<Span> {
         if c == '*' || c == '_' {
             // snake_case stays as it is: an underscore inside a word is no emphasis
             let inside = c == '_' && word_char(i.checked_sub(1)) && word_char(Some(i + 1));
-            let opens = !face.italic && !inside && next.is_some_and(|n| !n.is_whitespace()) && closes_later(i + 1, &[c]);
+            let opens = !face.italic
+                && !inside
+                && next.is_some_and(|n| !n.is_whitespace())
+                && closes_later(i + 1, &[c]);
             let closes = face.italic && !inside && i > 0 && !chars[i - 1].is_whitespace();
             if opens || closes {
                 flush(&mut cur, face, &mut out);
@@ -333,9 +347,17 @@ pub fn inline(text: &str, base: Face) -> Vec<Span> {
         }
         if c == '[' {
             // [text](link)
-            if let Some(close) = chars[i + 1..].iter().position(|c| *c == ']').map(|p| p + i + 1) {
+            if let Some(close) = chars[i + 1..]
+                .iter()
+                .position(|c| *c == ']')
+                .map(|p| p + i + 1)
+            {
                 if chars.get(close + 1) == Some(&'(') {
-                    if let Some(end) = chars[close + 2..].iter().position(|c| *c == ')').map(|p| p + close + 2) {
+                    if let Some(end) = chars[close + 2..]
+                        .iter()
+                        .position(|c| *c == ')')
+                        .map(|p| p + close + 2)
+                    {
                         flush(&mut cur, face, &mut out);
                         let label: String = chars[i + 1..close].iter().collect();
                         out.extend(inline(&label, face));
@@ -372,6 +394,8 @@ pub struct Run {
     pub text: String,
     pub face: Face,
     pub w: i32,
+    /// A space stands between this run and the one before it.
+    pub spaced: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -453,6 +477,7 @@ fn wrap(spans: &[Span], width: i32, measure: &mut dyn FnMut(&str, Face) -> f32) 
                     text: word,
                     face,
                     w: w.ceil() as i32,
+                    spaced,
                 }),
             }
             x += space + w;
@@ -466,7 +491,9 @@ fn wrap(spans: &[Span], width: i32, measure: &mut dyn FnMut(&str, Face) -> f32) 
         while w > width as f32 && rest.chars().count() > 1 {
             let mut cut = 1;
             let cs: Vec<char> = rest.chars().collect();
-            while cut < cs.len() && measure(&cs[..cut + 1].iter().collect::<String>(), face) <= width as f32 {
+            while cut < cs.len()
+                && measure(&cs[..cut + 1].iter().collect::<String>(), face) <= width as f32
+            {
                 cut += 1;
             }
             let head: String = cs[..cut].iter().collect();
@@ -476,6 +503,7 @@ fn wrap(spans: &[Span], width: i32, measure: &mut dyn FnMut(&str, Face) -> f32) 
                 text: head,
                 face,
                 w: hw,
+                spaced: false,
             });
             lines.push(Vec::new());
             rest = cs[cut..].iter().collect();
@@ -486,17 +514,37 @@ fn wrap(spans: &[Span], width: i32, measure: &mut dyn FnMut(&str, Face) -> f32) 
             text: rest,
             face,
             w: w.ceil() as i32,
+            spaced: false,
         });
         x = w;
     }
     if lines.last().is_some_and(Vec::is_empty) && lines.len() > 1 {
         lines.pop();
     }
+    // Words measured one by one add up to a little more than the run they make when
+    // it is set as one piece: each run is measured whole and the runs closed up, so
+    // the gap between two faces is one space.
+    for line in &mut lines {
+        let mut x = 0f32;
+        for run in line.iter_mut() {
+            if run.spaced {
+                x += measure(" ", run.face);
+            }
+            let w = measure(&run.text, run.face);
+            run.x = x.round() as i32;
+            run.w = w.ceil() as i32;
+            x += w;
+        }
+    }
     lines
 }
 
 /// Lay the blocks out as lines. `measure` gives the width of a piece of text in a face.
-pub fn layout(blocks: &[Placed], m: &Metrics, measure: &mut dyn FnMut(&str, Face) -> f32) -> Vec<Line> {
+pub fn layout(
+    blocks: &[Placed],
+    m: &Metrics,
+    measure: &mut dyn FnMut(&str, Face) -> f32,
+) -> Vec<Line> {
     let mut out: Vec<Line> = Vec::new();
     let mut prev_item = false;
     for p in blocks {
@@ -552,7 +600,11 @@ pub fn layout(blocks: &[Placed], m: &Metrics, measure: &mut dyn FnMut(&str, Face
                     push(x, m.body_h, runs, Deco::Quote, &mut out);
                 }
             }
-            Block::Item { level, marker, spans } => {
+            Block::Item {
+                level,
+                marker,
+                spans,
+            } => {
                 let x = m.indent * (*level as i32 + 1);
                 let lines = wrap(spans, (m.width - x).max(m.indent), measure);
                 for (i, runs) in lines.into_iter().enumerate() {
@@ -664,7 +716,11 @@ mod tests {
             .map(|p| match &p.block {
                 Block::Heading(n, s) => format!("h{n}:{}", plain(s)),
                 Block::Paragraph(s) => format!("p:{}", plain(s)),
-                Block::Item { level, marker, spans } => format!("i{level}{marker:?}:{}", plain(spans)),
+                Block::Item {
+                    level,
+                    marker,
+                    spans,
+                } => format!("i{level}{marker:?}:{}", plain(spans)),
                 Block::Quote(s) => format!("q:{}", plain(s)),
                 Block::Code(l) => format!("c:{}", l.join("|")),
                 Block::Rule => "r".into(),
@@ -692,13 +748,21 @@ mod tests {
 
     #[test]
     fn inline_styles() {
-        let s = inline("a **bold** and *it* `co*de` ~~gone~~ [link](http://x) 2 * 3 snake_case_x \\*", Face::default());
+        let s = inline(
+            "a **bold** and *it* `co*de` ~~gone~~ [link](http://x) 2 * 3 snake_case_x \\*",
+            Face::default(),
+        );
         let got: Vec<(String, String)> = s
             .iter()
             .map(|s| {
                 let f = s.face;
                 let mut k = String::new();
-                for (on, c) in [(f.bold, 'b'), (f.italic, 'i'), (f.code, 'c'), (f.strike, 's')] {
+                for (on, c) in [
+                    (f.bold, 'b'),
+                    (f.italic, 'i'),
+                    (f.code, 'c'),
+                    (f.strike, 's'),
+                ] {
                     if on {
                         k.push(c);
                     }
@@ -719,7 +783,10 @@ mod tests {
             ("link", ""),
             (" 2 * 3 snake_case_x *", ""),
         ];
-        let want: Vec<(String, String)> = want.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+        let want: Vec<(String, String)> = want
+            .iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect();
         assert_eq!(got, want);
     }
 
@@ -748,7 +815,13 @@ mod tests {
             .map(|l| l.runs.iter().map(|r| (r.text.as_str(), r.x)).collect())
             .collect();
         // "one two" = 70; " three" in bold ends at 142; " four" does not fit
-        assert_eq!(text, vec![vec![("one two", 0), ("three", 82)], vec![("four", 0), ("five", 58)]]);
+        assert_eq!(
+            text,
+            vec![
+                vec![("one two", 0), ("three", 82)],
+                vec![("four", 0), ("five", 58)]
+            ]
+        );
         assert!(lines[0].runs[1].face.bold && !lines[1].runs[1].face.bold);
     }
 
@@ -756,7 +829,11 @@ mod tests {
     fn style_change_inside_a_word_does_not_add_a_space() {
         let b = parse("un**bold**ed x", false);
         let lines = layout(&b, &metrics(400), &mut measure);
-        let xs: Vec<(&str, i32)> = lines[0].runs.iter().map(|r| (r.text.as_str(), r.x)).collect();
+        let xs: Vec<(&str, i32)> = lines[0]
+            .runs
+            .iter()
+            .map(|r| (r.text.as_str(), r.x))
+            .collect();
         assert_eq!(xs, vec![("un", 0), ("bold", 20), ("ed x", 68)]);
     }
 
@@ -768,7 +845,10 @@ mod tests {
         assert_eq!(lines[0].x, 40);
         assert_eq!(lines[1].deco, Deco::None);
         assert_eq!(lines[1].x, 40);
-        let inner = lines.iter().find(|l| l.deco == Deco::Marker(1, Marker::Bullet)).unwrap();
+        let inner = lines
+            .iter()
+            .find(|l| l.deco == Deco::Marker(1, Marker::Bullet))
+            .unwrap();
         assert_eq!((inner.x, inner.gap), (80, 4));
         assert_eq!(lines.last().unwrap().gap, 12);
     }
@@ -807,8 +887,14 @@ mod tests {
     #[test]
     fn tasks_toggle() {
         let doc = "x\n- [ ] milk\n  - [x] eggs\nplain [ ] box";
-        assert_eq!(toggle_task(doc, 1).unwrap(), "x\n- [x] milk\n  - [x] eggs\nplain [ ] box");
-        assert_eq!(toggle_task(doc, 2).unwrap(), "x\n- [ ] milk\n  - [ ] eggs\nplain [ ] box");
+        assert_eq!(
+            toggle_task(doc, 1).unwrap(),
+            "x\n- [x] milk\n  - [x] eggs\nplain [ ] box"
+        );
+        assert_eq!(
+            toggle_task(doc, 2).unwrap(),
+            "x\n- [ ] milk\n  - [ ] eggs\nplain [ ] box"
+        );
         assert!(toggle_task(doc, 0).is_none());
         assert!(toggle_task(doc, 3).is_none());
     }

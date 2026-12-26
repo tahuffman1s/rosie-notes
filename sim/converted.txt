@@ -1,0 +1,4 @@
+# The handwriting read: Convert on the page.
+tap 300 325
+tap 300 220
+tap 700 76

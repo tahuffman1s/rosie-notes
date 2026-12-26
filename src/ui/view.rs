@@ -52,7 +52,14 @@ pub struct Doc {
 impl Doc {
     /// Lay `text` out `width` dots wide in pages `height` high; with more than one page
     /// each is `pager_h` lower, for the row that turns them.
-    pub fn new(text: &str, plain: bool, t: &mut Text, width: u32, height: i32, pager_h: i32) -> Doc {
+    pub fn new(
+        text: &str,
+        plain: bool,
+        t: &mut Text,
+        width: u32,
+        height: i32,
+        pager_h: i32,
+    ) -> Doc {
         let heading = |n| {
             line_h(Face {
                 heading: n,
@@ -86,8 +93,7 @@ impl Doc {
             let w = if s == " " {
                 t.width("a a", &style_of(f)) as f32 - t.width("aa", &style_of(f)) as f32
             } else {
-                // bold and italic cuts run a little wider than they measure
-                t.width(s, &style_of(f)) as f32 * 1.02
+                t.width(s, &style_of(f)) as f32
             };
             seen.insert((s.to_string(), key), w);
             w
@@ -144,14 +150,17 @@ impl DocView {
     /// Line `i` of the page and where its top is.
     fn rows(&self) -> impl Iterator<Item = (&Line, i32)> {
         let mut y = self.r.y + 12;
-        self.lines[self.range.clone()].iter().enumerate().map(move |(i, l)| {
-            if i > 0 {
-                y += l.gap;
-            }
-            let top = y;
-            y += l.h;
-            (l, top)
-        })
+        self.lines[self.range.clone()]
+            .iter()
+            .enumerate()
+            .map(move |(i, l)| {
+                if i > 0 {
+                    y += l.gap;
+                }
+                let top = y;
+                y += l.h;
+                (l, top)
+            })
     }
 }
 
@@ -189,7 +198,8 @@ impl Widget<Msg> for DocView {
                 Deco::Marker(_, Marker::Number(n)) => {
                     let st = style_of(Face::default());
                     let rect = Rect::new(x - INDENT - 8, y, INDENT as u32, l.h as u32 + 8);
-                    cx.text.draw(c, &format!("{n}."), &st, rect, TextAlign::Right, Some(1));
+                    cx.text
+                        .draw(c, &format!("{n}."), &st, rect, TextAlign::Right, Some(1));
                 }
                 Deco::Marker(_, Marker::Task(done)) => {
                     let b = Rect::new(x - INDENT + 4, mid - 11, 22, 22);
@@ -213,11 +223,22 @@ impl Widget<Msg> for DocView {
                 let st = style_of(run.face);
                 let rx = x + run.x;
                 if run.face.code && l.deco != Deco::Code {
-                    c.fill_rounded(Rect::new(rx - 3, y + 3, run.w as u32 + 6, l.h as u32 - 6), 4.0, FILL);
+                    c.fill_rounded(
+                        Rect::new(rx - 3, y + 3, run.w as u32 + 6, l.h as u32 - 6),
+                        4.0,
+                        FILL,
+                    );
                 }
                 // Room to the right edge: the measured width is only what the layout used.
                 let room = (r.right() - rx).max(1) as u32;
-                cx.text.draw(c, &run.text, &st, Rect::new(rx, y, room, l.h as u32 + 8), TextAlign::Left, Some(1));
+                cx.text.draw(
+                    c,
+                    &run.text,
+                    &st,
+                    Rect::new(rx, y, room, l.h as u32 + 8),
+                    TextAlign::Left,
+                    Some(1),
+                );
                 if run.face.strike {
                     c.fill_rect(Rect::new(rx, mid + 2, run.w as u32, 2), st.color);
                 }

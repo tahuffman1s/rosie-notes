@@ -368,7 +368,8 @@ impl NoteStore {
 
     /// Whether the note has handwriting that was not turned into text yet.
     pub fn has_ink(&self, rel: &str) -> bool {
-        self.resolve(rel).is_ok_and(|p| Self::ink_file(&p).is_file())
+        self.resolve(rel)
+            .is_ok_and(|p| Self::ink_file(&p).is_file())
     }
 
     /// The note's handwriting as it was saved (see `ink::Ink::to_text`), if it has any.

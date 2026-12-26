@@ -43,9 +43,9 @@ impl Reader<'_> {
         u16::from_le_bytes([b[0], b[1]]) as usize
     }
     fn f32s(&mut self, n: usize) -> Vec<f32> {
-        self.take(4 * n)
-            .chunks_exact(4)
-            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        let b = self.take(4 * n);
+        (0..n)
+            .map(|i| f32::from_le_bytes([b[4 * i], b[4 * i + 1], b[4 * i + 2], b[4 * i + 3]]))
             .collect()
     }
     /// A layer: sizes, a scale for each output, the weights as bytes, the biases.
@@ -77,7 +77,11 @@ impl Net {
         let classes = r.take(n).iter().map(|b| *b as char).collect();
         let conv = (0..3).map(|_| r.layer(9)).collect();
         let full = (0..2).map(|_| r.layer(1)).collect();
-        Net { classes, conv, full }
+        Net {
+            classes,
+            conv,
+            full,
+        }
     }
 
     /// ln of how likely each class is (in the order of `classes`).
@@ -146,7 +150,10 @@ fn conv_relu_pool(l: &Layer, x: &[f32], side: usize) -> Vec<f32> {
         for y in 0..half {
             for xx in 0..half {
                 let i = 2 * y * side + 2 * xx;
-                let m = plane[i].max(plane[i + 1]).max(plane[i + side]).max(plane[i + side + 1]);
+                let m = plane[i]
+                    .max(plane[i + 1])
+                    .max(plane[i + side])
+                    .max(plane[i + side + 1]);
                 out[o * half * half + y * half + xx] = m.max(0.0);
             }
         }
@@ -173,7 +180,7 @@ mod tests {
             let n = r.u16();
             let xy = r.f32s(2 * n);
             // The points are a thinned picture, not a path: each is a stroke of its own.
-            let pts: Vec<[(f32, f32); 1]> = xy.chunks_exact(2).map(|p| [(p[0], p[1])]).collect();
+            let pts: Vec<[(f32, f32); 1]> = (0..n).map(|i| [(xy[2 * i], xy[2 * i + 1])]).collect();
             let strokes: Vec<&[(f32, f32)]> = pts.iter().map(|p| p.as_slice()).collect();
             let want = r.f32s(net.classes.len());
             let got = net.classify(&raster::render(&strokes));

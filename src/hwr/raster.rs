@@ -92,7 +92,10 @@ mod tests {
         assert!(at(4, 16) > 0.9 && at(27, 16) > 0.9);
         assert!(at(1, 16) == 0.0 && at(30, 16) == 0.0);
         // soft edges: a path between two rows of dots darkens both less than fully
-        let g = render(&[&[(100.0, 50.0), (110.0, 50.0)], &[(100.0, 52.1), (100.0, 47.9)]]);
+        let g = render(&[
+            &[(100.0, 50.0), (110.0, 50.0)],
+            &[(100.0, 52.1), (100.0, 47.9)],
+        ]);
         let edge = g[14 * SIDE + 16];
         assert!(edge == 0.0 || edge < 1.0);
         assert!(g.iter().any(|v| *v > 0.0 && *v < 1.0));

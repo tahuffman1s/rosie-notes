@@ -19,7 +19,11 @@ fn distance<T: PartialEq>(a: &[T], b: &[T]) -> usize {
         row[0] = i;
         for j in 1..=b.len() {
             let up = row[j];
-            row[j] = if a[i - 1] == b[j - 1] { diag } else { 1 + diag.min(up).min(row[j - 1]) };
+            row[j] = if a[i - 1] == b[j - 1] {
+                diag
+            } else {
+                1 + diag.min(up).min(row[j - 1])
+            };
             diag = up;
         }
     }
@@ -47,17 +51,26 @@ fn write_png(ink: &Ink, path: &std::path::Path) {
     let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
     let mut enc = png::Encoder::new(file, w as u32, h as u32);
     enc.set_color(png::ColorType::Grayscale);
-    enc.write_header().unwrap().write_image_data(c.pixels()).unwrap();
+    enc.write_header()
+        .unwrap()
+        .write_image_data(c.pixels())
+        .unwrap();
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let dir = args.first().expect("a directory of NAME.ink and NAME.md");
-    let (show, png) = (args.iter().any(|a| a == "--show"), args.iter().any(|a| a == "--png"));
+    let (show, png) = (
+        args.iter().any(|a| a == "--show"),
+        args.iter().any(|a| a == "--png"),
+    );
     let mut params = hwr::decode::Params::default();
     for a in &args[1..] {
         if let Some((k, v)) = a.split_once('=') {
-            assert!(params.set(k, v.parse().expect("a number")), "no weight called {k}");
+            assert!(
+                params.set(k, v.parse().expect("a number")),
+                "no weight called {k}"
+            );
         }
     }
     let mut names: Vec<_> = std::fs::read_dir(dir)
@@ -66,7 +79,8 @@ fn main() {
         .filter(|p| p.extension().is_some_and(|e| e == "ink"))
         .collect();
     names.sort();
-    let (mut chars, mut char_errs, mut words, mut word_errs, mut exact, mut lines) = (0, 0, 0, 0, 0, 0usize);
+    let (mut chars, mut char_errs, mut words, mut word_errs, mut exact, mut lines) =
+        (0, 0, 0, 0, 0, 0usize);
     let started = Instant::now();
     for path in &names {
         let ink = Ink::from_text(&std::fs::read_to_string(path).unwrap()).expect("an ink file");
@@ -79,7 +93,10 @@ fn main() {
         let (a, b): (Vec<char>, Vec<char>) = (want.chars().collect(), got.chars().collect());
         chars += a.len();
         char_errs += distance(&a, &b);
-        let (a, b): (Vec<&str>, Vec<&str>) = (want.split_whitespace().collect(), got.split_whitespace().collect());
+        let (a, b): (Vec<&str>, Vec<&str>) = (
+            want.split_whitespace().collect(),
+            got.split_whitespace().collect(),
+        );
         words += a.len();
         word_errs += distance(&a, &b);
         let (a, b): (Vec<&str>, Vec<&str>) = (want.lines().collect(), got.lines().collect());

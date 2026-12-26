@@ -8,8 +8,8 @@ mod view;
 use crate::editor::{Editor, Row};
 use crate::hwr;
 use crate::ink::Ink;
-use crate::mdview;
 use crate::markdown::LineKind;
+use crate::mdview;
 use crate::search;
 use crate::store::{safe_filename, title_of, NoteInfo, NoteStore, Sort};
 use rosie_app::rosie_platform::{nav_key, Key};
@@ -126,13 +126,18 @@ struct Open {
 impl Open {
     /// The note's title: its first line, else its file name, else `fallback`.
     fn title(&self, fallback: &str) -> String {
-        let name = self.path.as_deref().map(|p| p.rsplit('/').next().unwrap_or(p));
+        let name = self
+            .path
+            .as_deref()
+            .map(|p| p.rsplit('/').next().unwrap_or(p));
         let stem = name.map(|n| n.rsplit_once('.').map_or(n, |(s, _)| s));
         title_of(&self.editor.text(), stem.unwrap_or(fallback))
     }
 
     fn plain(&self) -> bool {
-        self.path.as_ref().is_some_and(|p| p.to_ascii_lowercase().ends_with(".txt"))
+        self.path
+            .as_ref()
+            .is_some_and(|p| p.to_ascii_lowercase().ends_with(".txt"))
     }
 }
 
@@ -403,7 +408,9 @@ impl Notes {
         };
         let res = match &o.path {
             Some(p) => self.store.save(p, text).map(|_| p.clone()),
-            None => self.store.create(&title_of(text, "untitled"), "md", None, text),
+            None => self
+                .store
+                .create(&title_of(text, "untitled"), "md", None, text),
         };
         let ok = match res {
             Ok(p) => {
@@ -439,8 +446,16 @@ impl Notes {
         let Some(r) = self.review.take() else {
             return Flow::Stay;
         };
-        let old = self.open.as_ref().map(|o| o.editor.text()).unwrap_or_default();
-        let old = if old.trim().is_empty() || old.trim() == "#" { "" } else { old.as_str() };
+        let old = self
+            .open
+            .as_ref()
+            .map(|o| o.editor.text())
+            .unwrap_or_default();
+        let old = if old.trim().is_empty() || old.trim() == "#" {
+            ""
+        } else {
+            old.as_str()
+        };
         let sep = match old {
             "" => "",
             o if o.ends_with("\n\n") => "",
@@ -573,8 +588,12 @@ impl RosieApp for Notes {
 
     fn key(&mut self, key: Key, cx: &mut Ctx) -> Option<Msg> {
         match (key, self.screen) {
-            (Key::PageForward, Screen::List | Screen::Search | Screen::View | Screen::Review) => Some(Msg::Page(1)),
-            (Key::PageBack, Screen::List | Screen::Search | Screen::View | Screen::Review) => Some(Msg::Page(-1)),
+            (Key::PageForward, Screen::List | Screen::Search | Screen::View | Screen::Review) => {
+                Some(Msg::Page(1))
+            }
+            (Key::PageBack, Screen::List | Screen::Search | Screen::View | Screen::Review) => {
+                Some(Msg::Page(-1))
+            }
             (Key::PageForward, Screen::Edit) => {
                 if let Some(e) = self.ed() {
                     e.page(1, false);
@@ -639,8 +658,12 @@ impl RosieApp for Notes {
     fn swipe(&mut self, dir: rosie_app::rosie_ui::gesture::Dir, _cx: &mut Ctx) -> Option<Msg> {
         use rosie_app::rosie_ui::gesture::Dir;
         match (dir, self.screen) {
-            (Dir::Left, Screen::List | Screen::Search | Screen::View | Screen::Review) => Some(Msg::Page(1)),
-            (Dir::Right, Screen::List | Screen::Search | Screen::View | Screen::Review) => Some(Msg::Page(-1)),
+            (Dir::Left, Screen::List | Screen::Search | Screen::View | Screen::Review) => {
+                Some(Msg::Page(1))
+            }
+            (Dir::Right, Screen::List | Screen::Search | Screen::View | Screen::Review) => {
+                Some(Msg::Page(-1))
+            }
             _ => None,
         }
     }
@@ -734,7 +757,11 @@ impl Notes {
                 self.screen = Screen::Edit;
             }
             Msg::ToggleTask(line) => {
-                let text = self.open.as_ref().map(|o| o.editor.text()).unwrap_or_default();
+                let text = self
+                    .open
+                    .as_ref()
+                    .map(|o| o.editor.text())
+                    .unwrap_or_default();
                 if let Some(t) = mdview::toggle_task(&text, line) {
                     self.set_text(cx, &t);
                     self.show_note(cx);
@@ -767,7 +794,9 @@ impl Notes {
                 self.back_from_menu(cx);
             }
             Msg::Accept => return self.accept(cx),
-            Msg::InkTool(_) | Msg::InkUndo | Msg::InkRedo | Msg::InkPage(_) | Msg::InkResume => return Flow::Stay,
+            Msg::InkTool(_) | Msg::InkUndo | Msg::InkRedo | Msg::InkPage(_) | Msg::InkResume => {
+                return Flow::Stay
+            }
             Msg::SortBy(i) => {
                 self.sort = if i == 1 { Sort::Title } else { Sort::Modified };
                 self.save_sort();
@@ -1079,7 +1108,11 @@ impl Notes {
                 } else {
                     ""
                 };
-                let sub = format!("{}{}{ink}", folder.unwrap_or_default(), date_text(note.modified));
+                let sub = format!(
+                    "{}{}{ink}",
+                    folder.unwrap_or_default(),
+                    date_text(note.modified)
+                );
                 let mut r = list_row(&note.title)
                     .subtitle(sub)
                     .trailing(Trailing::Chevron)
@@ -1156,9 +1189,16 @@ impl Notes {
 
     /// The note as it is read: this is what opening a note shows.
     fn view_note(&mut self, cx: &Ctx) -> El<Msg> {
-        let title = self.open.as_ref().map(|o| o.title("Note")).unwrap_or_default();
+        let title = self
+            .open
+            .as_ref()
+            .map(|o| o.title("Note"))
+            .unwrap_or_default();
         let tools = row(vec![])
-            .flex(3, primary("Write", Msg::Write).icon(Icon::Hero("pencil")).el())
+            .flex(
+                3,
+                primary("Write", Msg::Write).icon(Icon::Hero("pencil")).el(),
+            )
             .flex(3, secondary("Type", Msg::Type).el())
             .flex(2, secondary("More", Msg::Menu).el())
             .gap(S)
@@ -1205,7 +1245,8 @@ impl Notes {
     /// What was read from the handwriting, to be looked over before it goes into the note.
     fn view_review(&mut self, cx: &Ctx) -> El<Msg> {
         let mut body = column(vec![]);
-        let mut buttons = row(vec![]).flex(1, secondary("Back to handwriting", Msg::BackToInk).el());
+        let mut buttons =
+            row(vec![]).flex(1, secondary("Back to handwriting", Msg::BackToInk).el());
         match &self.review {
             Some(r) if !r.doc.is_empty() => {
                 body = body.flex(1, r.doc.widget());
@@ -1365,7 +1406,9 @@ fn show_reading(cx: &mut Ctx, done: usize, of: usize) {
     let mut tree: El<Msg> = column(vec![
         label("Reading your handwriting", HEADLINE).center().el(),
         progress(done as f32 / of.max(1) as f32).el(),
-        label("Nothing leaves this device.", BODY.color(INK_2)).center().el(),
+        label("Nothing leaves this device.", BODY.color(INK_2))
+            .center()
+            .el(),
     ])
     .gap(XL)
     .padding(Insets::xy(MARGIN * 2, h as i32 / 3))

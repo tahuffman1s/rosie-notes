@@ -1,0 +1,3 @@
+# More in the note.
+tap 300 230
+tap 693 148

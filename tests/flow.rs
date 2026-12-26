@@ -251,7 +251,10 @@ fn handwriting_is_kept_with_eraser_undo_and_pages() {
     s.push(home(4500));
     assert_eq!(run(root.path(), s), 0);
     // A note of handwriting alone is kept under a name of its own, with no text yet.
-    assert_eq!(fs::read_to_string(root.path().join("notes/Handwriting.md")).unwrap(), "");
+    assert_eq!(
+        fs::read_to_string(root.path().join("notes/Handwriting.md")).unwrap(),
+        ""
+    );
     let ink = ink_of(root.path(), "Handwriting.md");
     assert_eq!(ink.pages.len(), 2);
     let first: Vec<usize> = ink.pages[0].strokes.iter().map(|s| s.pts.len()).collect();
@@ -259,7 +262,10 @@ fn handwriting_is_kept_with_eraser_undo_and_pages() {
     // page coordinates: the page starts under the tools
     assert_eq!(ink.pages[0].strokes[0].pts[0], (100, 500 - 184));
     assert_eq!(ink.pages[1].strokes.len(), 1);
-    assert_eq!(ink.pages[1].strokes[0].pts, vec![(50, 216), (90, 256), (50, 296)]);
+    assert_eq!(
+        ink.pages[1].strokes[0].pts,
+        vec![(50, 216), (90, 256), (50, 296)]
+    );
 }
 
 #[test]
@@ -281,7 +287,11 @@ fn handwriting_becomes_markdown_in_the_note() {
     let d = root.path().join("notes");
     fs::create_dir_all(&d).unwrap();
     fs::write(d.join("Plans.md"), "# Plans\n\nSome text.").unwrap();
-    fs::write(d.join(".Plans.md.ink"), include_str!("fixtures/note-list.ink")).unwrap();
+    fs::write(
+        d.join(".Plans.md.ink"),
+        include_str!("fixtures/note-list.ink"),
+    )
+    .unwrap();
     let mut s = tap(300, 230, 1000); // open: the note as it is read
     s.extend(tap(300, 220, 1300)); // "Handwriting not yet turned into text"
     s.extend(tap(700, 76, 1600)); // Convert
@@ -294,9 +304,21 @@ fn handwriting_becomes_markdown_in_the_note() {
     // What the page says is checked in tests/hwr.rs; here, that it arrived as Markdown.
     let lines: Vec<&str> = new.lines().collect();
     assert!(lines[0].starts_with("# "), "{new}");
-    assert_eq!(lines.iter().filter(|l| l.starts_with("- ")).count(), 4, "{new}");
-    assert_eq!(lines.iter().filter(|l| l.starts_with("    - ")).count(), 2, "{new}");
-    assert!(lines.iter().any(|l| l.starts_with("- [x] ")) && lines.iter().any(|l| l.starts_with("- [ ] ")), "{new}");
+    assert_eq!(
+        lines.iter().filter(|l| l.starts_with("- ")).count(),
+        4,
+        "{new}"
+    );
+    assert_eq!(
+        lines.iter().filter(|l| l.starts_with("    - ")).count(),
+        2,
+        "{new}"
+    );
+    assert!(
+        lines.iter().any(|l| l.starts_with("- [x] "))
+            && lines.iter().any(|l| l.starts_with("- [ ] ")),
+        "{new}"
+    );
     // and the handwriting is gone
     assert!(!d.join(".Plans.md.ink").exists());
 }
@@ -330,7 +352,10 @@ fn a_task_is_ticked_where_the_note_is_read() {
     s.extend(tap(300, 282, 1300)); // the first task
     s.push(home(1700));
     assert_eq!(run(root.path(), s), 0);
-    assert_eq!(fs::read_to_string(d.join("a.md")).unwrap(), "# List\n\n- [x] milk\n- [x] eggs\n");
+    assert_eq!(
+        fs::read_to_string(d.join("a.md")).unwrap(),
+        "# List\n\n- [x] milk\n- [x] eggs\n"
+    );
 }
 
 #[test]
@@ -344,5 +369,8 @@ fn spelling_is_put_right_from_the_menu() {
     s.extend(tap(300, 250, 1600)); // Check spelling
     s.push(home(2000));
     assert_eq!(run(root.path(), s), 0);
-    assert_eq!(fs::read_to_string(d.join("a.md")).unwrap(), "# Tomorrow\n\nReceive the parcel.");
+    assert_eq!(
+        fs::read_to_string(d.join("a.md")).unwrap(),
+        "# Tomorrow\n\nReceive the parcel."
+    );
 }

@@ -1,2 +1,4 @@
-tap 300 325
-tap 300 330
+# Type in the editor.
+tap 300 230
+tap 457 148
+tap 300 500

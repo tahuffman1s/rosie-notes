@@ -57,7 +57,11 @@ impl Stroke {
     /// Whether the stroke comes within `r` dots of the segment a-b.
     pub fn near_segment(&self, a: (i32, i32), b: (i32, i32), r: i32) -> bool {
         let (x0, y0, x1, y1) = self.bounds();
-        if a.0.max(b.0) < x0 - r || a.0.min(b.0) > x1 + r || a.1.max(b.1) < y0 - r || a.1.min(b.1) > y1 + r {
+        if a.0.max(b.0) < x0 - r
+            || a.0.min(b.0) > x1 + r
+            || a.1.max(b.1) < y0 - r
+            || a.1.min(b.1) > y1 + r
+        {
             return false;
         }
         let r2 = (r * r) as f32;
@@ -89,7 +93,12 @@ fn cross(o: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
 }
 
 fn seg_seg_d2(a: (f32, f32), b: (f32, f32), c: (f32, f32), d: (f32, f32)) -> f32 {
-    let (d1, d2, d3, d4) = (cross(c, d, a), cross(c, d, b), cross(a, b, c), cross(a, b, d));
+    let (d1, d2, d3, d4) = (
+        cross(c, d, a),
+        cross(c, d, b),
+        cross(a, b, c),
+        cross(a, b, d),
+    );
     if (d1 > 0.0) != (d2 > 0.0) && (d3 > 0.0) != (d4 > 0.0) {
         return 0.0;
     }
@@ -184,7 +193,13 @@ impl Ink {
 
     /// Take out every stroke of `page` within `r` dots of the segment a-b. Returns the
     /// bounds of what went, if anything did.
-    pub fn erase(&mut self, page: usize, a: (i32, i32), b: (i32, i32), r: i32) -> Option<(i32, i32, i32, i32)> {
+    pub fn erase(
+        &mut self,
+        page: usize,
+        a: (i32, i32),
+        b: (i32, i32),
+        r: i32,
+    ) -> Option<(i32, i32, i32, i32)> {
         let p = self.pages.get_mut(page)?;
         let mut gone = Vec::new();
         let mut i = 0;
@@ -216,7 +231,10 @@ impl Ink {
         if p.strokes.is_empty() {
             return false;
         }
-        let gone: Vec<(usize, Stroke)> = std::mem::take(&mut p.strokes).into_iter().enumerate().collect();
+        let gone: Vec<(usize, Stroke)> = std::mem::take(&mut p.strokes)
+            .into_iter()
+            .enumerate()
+            .collect();
         self.undo.push(Op::Erase(page, gone));
         self.redo.clear();
         self.changed = true;

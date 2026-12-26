@@ -39,7 +39,9 @@ pub fn suggest(word: &str) -> Vec<(String, u8, u8)> {
     edits1(word.as_bytes(), &mut first);
     let add = |cands: &[Vec<u8>], dist: u8, found: &mut Vec<(String, u8, u8)>| {
         for c in cands {
-            let Ok(s) = std::str::from_utf8(c) else { continue };
+            let Ok(s) = std::str::from_utf8(c) else {
+                continue;
+            };
             if let Some(q) = lex.rank(s) {
                 if !found.iter().any(|f| f.0 == s) {
                     found.push((s.to_string(), q, dist));
@@ -94,7 +96,9 @@ pub fn like_case(from: &str, to: &str) -> String {
         to.to_uppercase()
     } else if from.chars().next().is_some_and(char::is_uppercase) {
         let mut c = to.chars();
-        c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+        c.next()
+            .map(|f| f.to_uppercase().chain(c).collect())
+            .unwrap_or_default()
     } else {
         to.to_string()
     }
@@ -135,7 +139,9 @@ pub fn correct_text(text: &str) -> (String, Vec<(String, String)>) {
             if code || !wordy(c) {
                 if matches!(c, '.' | '!' | '?' | ':') {
                     fresh = true;
-                } else if !c.is_whitespace() && !matches!(c, '#' | '-' | '*' | '>' | '"' | '(' | '[' | ']') {
+                } else if !c.is_whitespace()
+                    && !matches!(c, '#' | '-' | '*' | '>' | '"' | '(' | '[' | ']')
+                {
                     fresh = false;
                 }
                 out.push(c);
@@ -143,7 +149,11 @@ pub fn correct_text(text: &str) -> (String, Vec<(String, String)>) {
                 continue;
             }
             let start = i;
-            while i < chars.len() && (wordy(chars[i]) || matches!(chars[i], '.' | '/' | '@' | ':') && chars.get(i + 1).is_some_and(|n| wordy(*n))) {
+            while i < chars.len()
+                && (wordy(chars[i])
+                    || matches!(chars[i], '.' | '/' | '@' | ':')
+                        && chars.get(i + 1).is_some_and(|n| wordy(*n)))
+            {
                 i += 1;
             }
             let word: String = chars[start..i].iter().collect();

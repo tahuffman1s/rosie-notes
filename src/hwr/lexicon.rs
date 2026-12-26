@@ -163,7 +163,10 @@ impl Lexicon {
     /// ln of the share of the uses of word `first` that are followed by word `second`;
     /// `None` when the pair is not known.
     pub fn ln_p_after(&self, first: u32, second: u32) -> Option<f32> {
-        let (a, b) = (self.follows[first as usize] as usize, self.follows[first as usize + 1] as usize);
+        let (a, b) = (
+            self.follows[first as usize] as usize,
+            self.follows[first as usize + 1] as usize,
+        );
         let list = &self.followers[a..b];
         let i = list.binary_search_by(|e| (e >> 8).cmp(&second)).ok()?;
         let pair = (10f64.powf(6.5 + (list[i] & 0xff) as f64 / 18.0)).ln() as f32;
@@ -273,7 +276,7 @@ mod tests {
         let of_the = after("of", "the").unwrap().exp();
         assert!(of_the > 0.1 && of_the < 0.5, "{of_the}");
         assert!(after("pieces", "of").unwrap() > after("pieces", "and").unwrap_or(-99.0));
-        assert!(after("the", "the").is_none());
+        assert!(after("milk", "zygote").is_none());
         // far likelier after its word than anywhere
         assert!(after("all", "along").unwrap() > l.ln_p_word("along").unwrap() + 2.0);
         assert!(l.number("teh").is_none());
@@ -287,7 +290,7 @@ mod tests {
             at = l.step(at, *b).unwrap();
         }
         assert!(l.ln_p(at).is_none());
-                // the best word below "groc" is "grocery", more common than "groceries"
+        // the best word below "groc" is "grocery", more common than "groceries"
         assert!(l.ln_p_best(at) > l.ln_p_word("groceries").unwrap());
         assert!(l.step(at, b'q').is_none());
         assert!(l.next_letters(at).any(|(c, _)| c == b'e'));

@@ -371,10 +371,13 @@ impl State {
             if c != '\'' {
                 let up = c.is_ascii_uppercase();
                 let (cost, next) = match (self.last, up) {
-                    (Last::Digit, _) => (p.digit_letter, if up { Last::Capital } else { Last::Lower }),
-                    (Last::Start | Last::Sign, true) if self.run_len == 1 => {
-                        (if self.fresh { p.cap_fresh } else { p.cap_start }, Last::Capital)
+                    (Last::Digit, _) => {
+                        (p.digit_letter, if up { Last::Capital } else { Last::Lower })
                     }
+                    (Last::Start | Last::Sign, true) if self.run_len == 1 => (
+                        if self.fresh { p.cap_fresh } else { p.cap_start },
+                        Last::Capital,
+                    ),
                     (Last::Start | Last::Sign, false) => (0.0, Last::Lower),
                     // a capital among small letters: the next one costs as much again
                     (Last::Lower, true) => (p.cap_inside, Last::Lower),
@@ -384,7 +387,9 @@ impl State {
                     (_, false) => (0.0, Last::Lower),
                 };
                 // A sign in the middle of a word: letters, a sign, letters again.
-                let inside = self.last == Last::Sign && self.had_word && !self.text.ends_with(['-', '/', '(', '"', '\'']);
+                let inside = self.last == Last::Sign
+                    && self.had_word
+                    && !self.text.ends_with(['-', '/', '(', '"', '\'']);
                 self.score += cost + if inside { p.punct_inside } else { 0.0 };
                 self.last = next;
             }
@@ -394,7 +399,8 @@ impl State {
             self.end_run(lex, p);
             let after_letter = matches!(self.last, Last::Lower | Last::Capital | Last::Capitals);
             let first = self.last != Last::Digit;
-            self.score += if first { p.number } else { p.digit } + if after_letter { p.letter_digit } else { 0.0 };
+            self.score += if first { p.number } else { p.digit }
+                + if after_letter { p.letter_digit } else { 0.0 };
             self.last = Last::Digit;
             self.before = None;
             self.had_word = true;
@@ -404,13 +410,18 @@ impl State {
             let closing = matches!(c, '.' | ',' | '!' | '?' | ':' | ';' | ')' | '\'' | '"');
             let opening = matches!(c, '(' | '"' | '\'' | '-');
             let joining = matches!(c, '-' | '/' | '\'' | '.' | ':' | ',');
-            self.score += if (self.had_word && (closing || joining)) || (!self.had_word && opening) {
+            self.score += if (self.had_word && (closing || joining)) || (!self.had_word && opening)
+            {
                 p.punct_common
             } else {
                 p.punct_rare
             };
             let token = &self.text[self.token..];
-            if matches!(c, '.' | ')') && self.starts.len() == 1 && !token.is_empty() && token.bytes().all(|b| b.is_ascii_digit()) {
+            if matches!(c, '.' | ')')
+                && self.starts.len() == 1
+                && !token.is_empty()
+                && token.bytes().all(|b| b.is_ascii_digit())
+            {
                 self.score += p.list_number;
             }
             if matches!(c, '.' | '!' | '?' | ':' | ';' | '(' | ')') {
@@ -465,16 +476,78 @@ fn space_at(line: &LineInk, from: usize, p: &Params) -> f32 {
     best.1.clamp(0.3, 0.95)
 }
 
-/// Read the line's atoms from `from` on. `fresh`: the line starts a sentence. `before`:
-/// the word the line goes on from, when it goes on from the line above.
-pub fn decode(page: &PageInk, line: &LineInk, from: usize, fresh: bool, before: Option<&str>, p: &Params) -> Vec<Word> {
+/// What the classifier makes of a line, before any reading of it: for every atom, the
+/// runs of atoms that start there and may be one character. This is where the time
+/// goes, and it needs nothing from the lines around, so lines can be prepared side by
+/// side.
+pub struct Prepared {
+    from: usize,
+    /// The gap at which a space is as likely as none, for this line.
+    at: f32,
+    /// For each atom from `from`: (atoms in the run, what its inner gaps cost, offers).
+    runs: Vec<Vec<(usize, f32, Offers)>>,
+}
+
+/// Look at the line's atoms from `from` on.
+pub fn prepare(page: &PageInk, line: &LineInk, from: usize, p: &Params) -> Prepared {
     let n = line.atoms.len();
+    let cap = line.cap.max(1.0);
+    let at = space_at(line, from.min(n), p);
+    let gap = |i: usize| line.atoms[i + 1].x0 - line.atoms[i].x1;
+    let mut runs = Vec::new();
+    for i in from..n {
+        // Runs of atoms that start here: parts of one character stand close together.
+        let mut here = Vec::new();
+        let mut inner = 0.0;
+        for k in 1..=4.min(n - i) {
+            if k > 1 {
+                let g = gap(i + k - 2);
+                let x0 = line.atoms[i].x0;
+                let x1 = line.atoms[i..i + k]
+                    .iter()
+                    .map(|a| a.x1)
+                    .fold(f32::MIN, f32::max);
+                if g > 0.28 * cap || x1 - x0 > 1.9 * cap {
+                    break;
+                }
+                // A small mark that stands apart and low is a sign of its own (a full
+                // stop, a comma, a colon), never a part of the letter beside it; only
+                // what stands high (the dot of an i gone astray) may be.
+                let apart = |a: &super::page::Atom, of: &[super::page::Atom]| {
+                    let small = a
+                        .strokes
+                        .iter()
+                        .all(|&s| page.paths[s].w().max(page.paths[s].h()) < 0.42 * cap);
+                    let low = (line.base_at(a.x0) - a.y1) / cap < 0.5;
+                    small && low && of.iter().all(|o| o.x1 < a.x0 || o.x0 > a.x1)
+                };
+                let group = &line.atoms[i..i + k];
+                if apart(&group[k - 1], &group[..k - 1]) || apart(&group[0], &group[1..]) {
+                    break;
+                }
+                inner += space_odds(g, line.xh, at, p).1 + p.joined;
+            }
+            here.push((k, inner, offers(page, line, i, k, p)));
+        }
+        runs.push(here);
+    }
+    Prepared { from, at, runs }
+}
+
+/// Read a line that was prepared. `fresh`: the line starts a sentence. `before`: the
+/// word the line goes on from, when it goes on from the line above.
+pub fn decode(
+    line: &LineInk,
+    pre: &Prepared,
+    fresh: bool,
+    before: Option<&str>,
+    p: &Params,
+) -> Vec<Word> {
+    let (n, from, at) = (line.atoms.len(), pre.from, pre.at);
     if from >= n {
         return Vec::new();
     }
     let lex = Lexicon::get();
-    let cap = line.cap.max(1.0);
-    let at = space_at(line, from, p);
     let gap = |i: usize| line.atoms[i + 1].x0 - line.atoms[i].x1;
     let start = State {
         score: 0.0,
@@ -498,40 +571,20 @@ pub fn decode(page: &PageInk, line: &LineInk, from: usize, fresh: bool, before: 
         if here.is_empty() {
             continue;
         }
-        // Runs of atoms that start here: parts of one character stand close together.
-        let mut inner = 0.0;
-        for k in 1..=4.min(n - i) {
-            if k > 1 {
-                let g = gap(i + k - 2);
-                let x0 = line.atoms[i].x0;
-                let x1 = line.atoms[i..i + k].iter().map(|a| a.x1).fold(f32::MIN, f32::max);
-                if g > 0.28 * cap || x1 - x0 > 1.9 * cap {
-                    break;
-                }
-                // A small mark that stands apart and low is a sign of its own (a full
-                // stop, a comma, a colon), never a part of the letter beside it; only
-                // what stands high (the dot of an i gone astray) may be.
-                let apart = |a: &super::page::Atom, of: &[super::page::Atom]| {
-                    let small = a.strokes.iter().all(|&s| page.paths[s].w().max(page.paths[s].h()) < 0.42 * cap);
-                    let low = (line.base_at(a.x0) - a.y1) / cap < 0.5;
-                    small && low && of.iter().all(|o| o.x1 < a.x0 || o.x0 > a.x1)
-                };
-                let group = &line.atoms[i..i + k];
-                if apart(&group[k - 1], &group[..k - 1]) || apart(&group[0], &group[1..]) {
-                    break;
-                }
-                inner += space_odds(g, line.xh, at, p).1 + p.joined;
-            }
-            let offers = offers(page, line, i, k, p);
+        for (k, inner, offers) in &pre.runs[i - from] {
             let end = i + k;
             for s in &here {
-                for &(c, lp) in &offers {
+                for &(c, lp) in offers {
                     let mut t = s.clone();
                     t.push(c, lp + inner, i, lex, p);
                     let put = |t: State, front: &mut Vec<HashMap<String, State>>| {
                         // Readings are one when what is still open of them is the same:
                         // the unfinished word, and the word it follows.
-                        let key = format!("{}\u{1}{}", &t.text[t.token..], t.before.map_or(0, |b| b + 1));
+                        let key = format!(
+                            "{}\u{1}{}",
+                            &t.text[t.token..],
+                            t.before.map_or(0, |b| b + 1)
+                        );
                         match front[end].get_mut(&key) {
                             Some(o) if o.score >= t.score => {}
                             Some(o) => *o = t,
@@ -581,6 +634,30 @@ pub fn decode(page: &PageInk, line: &LineInk, from: usize, fresh: bool, before: 
 fn tidy(word: &str, p: &Params) -> String {
     if word == "i" {
         return "I".into();
+    }
+    // Names the word list has in small letters and that are never written so.
+    const NAMES: [&str; 17] = [
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+        "january",
+        "february",
+        "april",
+        "june",
+        "july",
+        "september",
+        "october",
+        "november",
+        "december",
+        "english",
+    ];
+    let bare = word.trim_matches(|c: char| !c.is_ascii_alphabetic());
+    if NAMES.contains(&bare) {
+        return word.replacen(bare, &crate::spell::like_case("A", bare), 1);
     }
     if !p.fix_spelling {
         return word.to_string();

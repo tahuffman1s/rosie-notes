@@ -331,11 +331,13 @@ def notes(g, rng, save):
         p.text(s, row, x=x + 30)
     para = ['This is enough for four', 'people and keeps well in', 'the fridge.']
     for i, s in enumerate(para):
-        mark = len(p.strokes)
-        end = p.text(s, 6 + i)
-        if i < 2 and end < 640:      # a full line reaches the edge of the page
+        # a line that goes on reaches the edge of the page: written until it does
+        for cap in (48, 52, 44, 56, 40, 60, 48):
+            mark = len(p.strokes)
+            end = p.text(s, 6 + i, cap=cap)
+            if i == 2 or 660 < end < W - 20:
+                break
             del p.strokes[mark:]
-            p.text(s, 6 + i, cap=58)
     p.rule(9)
     x = p.text('>', 10, x=46)
     p.text('Always taste first', 10, x=x + 20)

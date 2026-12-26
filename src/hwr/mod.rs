@@ -36,20 +36,23 @@ pub fn recognize(ink: &Ink, progress: &mut dyn FnMut(usize, usize)) -> String {
 }
 
 /// [`recognize`] with other weights than the usual.
-pub fn recognize_with(ink: &Ink, params: &decode::Params, progress: &mut dyn FnMut(usize, usize)) -> String {
+pub fn recognize_with(
+    ink: &Ink,
+    params: &decode::Params,
+    progress: &mut dyn FnMut(usize, usize),
+) -> String {
     let pages: Vec<page::PageInk> = ink
         .pages
         .iter()
         .map(|p| page::PageInk::new(&p.strokes, ink.width as f32, ink.pitch as f32))
         .collect();
     let total: usize = pages.iter().map(|p| p.lines.len()).sum();
-    let mut done = 0;
+    let mut before = 0;
     let mut out = String::new();
     for p in &pages {
-        let lines = structure::read_with(p, params, &mut |_| {
-            done += 1;
-            progress(done, total.max(1));
-        });
+        let lines =
+            structure::read_with(p, params, &mut |i| progress(before + i + 1, total.max(1)));
+        before += p.lines.len();
         let md = structure::markdown(&lines, p);
         if md.is_empty() {
             continue;

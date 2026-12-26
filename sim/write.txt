@@ -1,0 +1,3 @@
+# A note with handwriting: the page it was written on.
+tap 300 325
+tap 300 220
