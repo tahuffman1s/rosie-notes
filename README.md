@@ -73,3 +73,6 @@ full redraw). Save with `store.save(path, &editor.text())` then `editor.mark_sav
 Cursor x for drawing: `layout().pos_x(...)` or measure the row text up to `cursor_col`.
 
 Icon: `icon.svg`.
+
+The [Rosie SDK](https://github.com/tahuffman1s/rosie-sdk) is followed by itself (`.github/workflows/sdk.yml`): when a
+part of it that this app uses changes, the app is tested with it and released again.

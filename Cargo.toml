@@ -1,6 +1,6 @@
 [package]
 name = "rosie-notes"
-version = "0.2.3"
+version = "0.2.4"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/tahuffman1s/rosie-notes"
@@ -14,7 +14,7 @@ path = "src/main.rs"
 
 [dependencies]
 # The Rosie SDK, pinned to a commit.
-rosie-app = { git = "https://github.com/tahuffman1s/rosie", rev = "f7861f5" }
+rosie-app = { git = "https://github.com/tahuffman1s/rosie-sdk", rev = "abc613b42f15" }
 
 [dev-dependencies]
 png = "0.17"
