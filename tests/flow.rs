@@ -374,3 +374,31 @@ fn spelling_is_put_right_from_the_menu() {
         "# Tomorrow\n\nReceive the parcel."
     );
 }
+
+#[test]
+fn ink_at_the_edge_of_the_page_reaches_the_panel() {
+    // The page is not a whole number of tiles wide: a stroke in the strip left over
+    // at the right edge is shown like any other.
+    let root = tempfile::tempdir().unwrap();
+    let (p, h) = headless_in(root.path());
+    let mut s = tap(765, 148, 1000);
+    s.extend(stroke(&[(822, 400), (822, 500), (822, 600)], 1300));
+    h.borrow_mut().script = s.into();
+    run_with(
+        Notes::new(env_clone(root.path())),
+        p,
+        env_clone(root.path()),
+    )
+    .unwrap();
+    let out = root.path().join("edge.png");
+    h.borrow().save_png(&out).unwrap();
+    let decoder = png::Decoder::new(std::io::BufReader::new(fs::File::open(&out).unwrap()));
+    let mut reader = decoder.read_info().unwrap();
+    let mut buf = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut buf).unwrap();
+    assert_eq!((info.width, info.height), (825, 1200));
+    let px =
+        |x: usize, y: usize| buf[y * info.line_size + x * info.line_size / info.width as usize];
+    assert!(px(822, 500) < 64, "the stroke is on the panel");
+    assert!(px(700, 500) > 200, "and nothing where nothing was drawn");
+}

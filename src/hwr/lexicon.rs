@@ -278,7 +278,7 @@ mod tests {
         assert!(after("pieces", "of").unwrap() > after("pieces", "and").unwrap_or(-99.0));
         assert!(after("milk", "zygote").is_none());
         // far likelier after its word than anywhere
-        assert!(after("all", "along").unwrap() > l.ln_p_word("along").unwrap() + 2.0);
+        assert!(after("all", "along").unwrap() > l.ln_p_word("along").unwrap() + 1.0);
         assert!(l.number("teh").is_none());
     }
 

@@ -67,7 +67,20 @@ Measured on pages whose text is known (`tools/hwr/make_pages.py`,
 writers the network never saw (NIST Special Database 19, partition hsf_4), set on the
 ruled page with uneven sizes, gaps and slant.
 
-ACCURACY_TABLE
+| Pages, in handwriting not used for anything before | Characters wrong | Words wrong |
+|---|---|---|
+| 40 sentences as in notes ("Buy milk, eggs and bread"), three times each: 630 words | 2.6% | 6.8% |
+| 112 lines of running text (from this licence, capitals and all): 512 words | 2.1% | 6.1% |
+| 3 notes with headings, nested lists, tasks, numbers, a rule, a quotation, bold and crossed-out words, five times each: 375 words | 2.9% | 7.2% |
+
+The reader's weights were set on other pages (the same 40 sentences and another part of the
+licence, 1488 words in other handwriting; there 1.8% of the characters and 5.8% of the words
+are wrong), and the three notes were what it was written against.
+
+All 15 notes came out with every line what it was written as (heading, item and its
+level, task and whether ticked, number, rule, quotation, paragraph). A page of ten lines
+takes a third of a second on a desktop processor. How long it takes on the device has not
+been measured; a bar shows how far the reading has come.
 
 What this does and does not say:
 
@@ -99,7 +112,7 @@ Notes dir: `$EROS_NOTES_DIR`, else `$ROSIE_SIM_ROOT/notes` in the sim, else `$RO
 
 ## Screenshots
 
-`docs/screenshots/notes-{list,view,write,converted,edit,menu,search,delete-confirm}.png`,
+`docs/screenshots/notes-{list,view,new,write,converted,edit,menu,search,delete-confirm}.png`,
 from `sim/*.txt` with sample data from `sim/make-sample.sh DIR` (`ROSIE_SIM_ROOT=DIR`).
 
 | | | |

@@ -1,6 +1,8 @@
 //! Prints how the reader sees one page: its lines, their sizes and what each was read as.
 //!
-//!     cargo run --release --example hwr_lines -- PAGE.ink
+//!     cargo run --release --example hwr_lines -- PAGE.ink [--atoms]
+//!
+//! --atoms lists every line's atoms as width x height @ left,top / strokes.
 
 use rosie_notes::hwr::{page::PageInk, structure};
 use rosie_notes::ink::Ink;
@@ -28,6 +30,25 @@ fn main() {
                 r.kind,
                 r.text
             );
+        }
+        if std::env::args().any(|a| a == "--atoms") {
+            for l in &page.lines {
+                let atoms: Vec<String> = l
+                    .atoms
+                    .iter()
+                    .map(|a| {
+                        format!(
+                            "{}x{}@{},{}/{}",
+                            a.w() as i32,
+                            a.h() as i32,
+                            a.x0 as i32,
+                            a.y0 as i32,
+                            a.strokes.len()
+                        )
+                    })
+                    .collect();
+                println!("row {}: {}", l.row, atoms.join(" "));
+            }
         }
         println!("{}", structure::markdown(&read, &page));
     }

@@ -176,7 +176,8 @@ impl PageInk {
                 moved[by_line(r, &paths[i])].push(i);
             }
         }
-        // Then the small marks (dots, commas, apostrophes): each to the line of the
+        // Then the small marks (dots, commas, apostrophes). One that lies clearly in a
+        // line's band belongs to it; one between two lines goes to the line of the
         // letter it stands nearest to, which says more than its height on the page.
         let letters = moved.clone();
         for r in 0..rows.len() {
@@ -193,9 +194,15 @@ impl PageInk {
                     .flat_map(|o| letters[o].iter().map(move |&t| (o, t)))
                     .map(|(o, t)| (o, away(&paths[t])))
                     .min_by(|a, b| a.1.total_cmp(&b.1));
+                let own = by_line(r, p);
+                let (x, y) = ((p.x0 + p.x1) / 2.0, (p.y0 + p.y1) / 2.0);
+                let off = |o: usize| (middle(o, x) - y).abs();
+                let between = [own.wrapping_sub(1), own + 1]
+                    .into_iter()
+                    .any(|o| o <= rows.len() && off(o) - off(own) < 0.3 * pitch);
                 let to = match nearest {
-                    Some((o, d)) if d <= 0.8 * pitch => o,
-                    _ => by_line(r, p),
+                    Some((o, d)) if between && d <= 0.8 * pitch => o,
+                    _ => own,
                 };
                 moved[to].push(i);
             }
@@ -237,20 +244,20 @@ impl PageInk {
         // A letter of big writing may be made of two strokes of which one lies in the row
         // above (the bowl of an R over its leg): strokes of neighbouring rows that touch
         // and together make something as wide as a letter, more than a row high, are one
-        // letter, and it stands in the lower row. (A tail that touches the letter under
-        // it makes something tall and thin, and stays where it is.)
+        // letter, and it stands in the lower row.
         for r in 0..rows.len().saturating_sub(1) {
             let mut k = 0;
             while k < rows[r].len() {
                 let s = &paths[rows[r][k]];
+                // The upper stroke lies across the ruled line its row stands on, well
+                // above it and well below: a letter of that row would stand on the line.
+                let ruled = (r + 1) as f32 * pitch;
+                let across = s.y0 < ruled - 0.2 * pitch && s.y1 > ruled + 0.28 * pitch;
                 let one_letter = |t: &Path| {
-                    let (w, h) = (
-                        s.x1.max(t.x1) - s.x0.min(t.x0),
-                        s.y1.max(t.y1) - s.y0.min(t.y0),
-                    );
-                    s.h().min(t.h()) >= 0.4 * pitch
+                    let h = s.y1.max(t.y1) - s.y0.min(t.y0);
+                    across
+                        && s.h().min(t.h()) >= 0.4 * pitch
                         && h >= 1.1 * pitch
-                        && w >= 0.45 * h
                         && touches(s, t, 4.0)
                 };
                 if rows[r + 1].iter().any(|&i| one_letter(&paths[i])) {
@@ -259,6 +266,34 @@ impl PageInk {
                 } else {
                     k += 1;
                 }
+            }
+        }
+        // Big writing stands on the lower of its two rows and fills the upper one with the
+        // tops of its letters (the bar of a T, the bowl of an R): where the letters of a
+        // row reach well up into the row above, and nothing in that row stands on its own
+        // ruled line, what is in it belongs to them.
+        for r in 0..rows.len().saturating_sub(1) {
+            let ruled = (r + 1) as f32 * pitch;
+            // Big: taller than letters of ordinary writing are, tails and all.
+            let big = rows[r + 1]
+                .iter()
+                .filter(|&&i| paths[i].h() >= 0.75 * pitch)
+                .count();
+            let reach_up = rows[r + 1]
+                .iter()
+                .filter(|&&i| paths[i].y0 < ruled - 0.15 * pitch)
+                .count();
+            let standing = rows[r]
+                .iter()
+                .map(|&i| &paths[i])
+                .filter(|p| p.h() >= 0.3 * pitch && (p.y1 - ruled).abs() < 0.18 * pitch)
+                .count();
+            if (reach_up >= 2 || (reach_up >= 1 && big >= 2))
+                && standing <= 1
+                && !rows[r].is_empty()
+            {
+                let upper = std::mem::take(&mut rows[r]);
+                rows[r + 1].extend(upper);
             }
         }
         // Writing twice as big takes two rows: rows are joined where several strokes
@@ -477,7 +512,16 @@ fn make_line(paths: &[Path], members: Vec<usize>, pitch: f32) -> LineInk {
         .map(|a| baseline - level(a, a.y0))
         .filter(|r| *r > 0.0)
         .collect();
-    let mut cap = quantile(&mut rises, 0.95);
+    // A capital's height: the tallest of them, leaving out what is far taller than
+    // the rest (strokes of two letters caught as one). A line with a single tall
+    // letter among small ones still shows it.
+    let middle = quantile(&mut rises, 0.5);
+    let mut cap = rises
+        .iter()
+        .cloned()
+        .filter(|r| *r <= 1.9 * middle)
+        .fold(0.0, f32::max)
+        .min(pitch);
     if cap < 0.2 * pitch {
         // dots and dashes only
         cap = 0.6 * pitch;
@@ -591,6 +635,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::vec_init_then_push)]
     fn rows_atoms_and_sizes() {
         let p = 84;
         let mut s = Vec::new();
@@ -683,28 +728,32 @@ mod tests {
     }
 
     #[test]
-    fn a_big_letter_of_two_strokes_is_one() {
+    fn a_big_letter_of_three_strokes_is_one() {
         let p = 84;
         let mut s = Vec::new();
-        // an R twice as big: its bowl is in the upper row, its leg in the lower
-        s.push(stroke(&[
-            (100, 2 * p),
-            (100, 50),
-            (190, 60),
-            (185, 110),
-            (104, 112),
-        ]));
-        s.push(stroke(&[(120, 112), (190, 2 * p)]));
+        // an R twice as big: its stem, its bowl (which lies in the upper row) and its leg
+        s.push(stroke(&[(100, 50), (100, 2 * p)]));
+        s.push(stroke(&[(100, 50), (190, 60), (185, 110), (104, 114)]));
+        s.push(stroke(&[(104, 114), (190, 2 * p)]));
         for i in 0..4 {
-            s.push(letter(230 + 100 * i, 2 * p, 70, 80));
+            s.push(letter(230 + 100 * i, 2 * p, 70, 100));
         }
-        // a tail of the first row touching a tall letter of the second: two letters
-        s.push(stroke(&[(600, p - 30), (620, p - 30), (620, p + 30)]));
-        s.push(letter(612, 2 * p + 28, 12, 82));
         let page = PageInk::new(&s, 825.0, p as f32);
-        let big = page.lines.iter().find(|l| l.atoms.len() >= 5).unwrap();
-        assert_eq!(big.atoms[0].strokes.len(), 2);
-        assert_eq!(big.atoms[0].x0, 100.0);
-        assert!(page.lines.len() >= 2);
+        assert_eq!(page.lines.len(), 1);
+        assert_eq!(page.lines[0].atoms.len(), 5);
+        assert_eq!(page.lines[0].atoms[0].strokes.len(), 3);
+        // A wide letter of the row above that a tall one below reaches up to stays there.
+        let mut s = Vec::new();
+        for i in 0..5 {
+            s.push(letter(100 + 60 * i, p, 50, 50));
+            s.push(letter(100 + 60 * i, 2 * p, 30, 80));
+        }
+        let page = PageInk::new(&s, 825.0, p as f32);
+        assert_eq!(page.lines.len(), 2);
+        assert_eq!(
+            (page.lines[0].atoms.len(), page.lines[1].atoms.len()),
+            (5, 5)
+        );
+        assert_eq!(page.lines[1].cap, 80.0);
     }
 }

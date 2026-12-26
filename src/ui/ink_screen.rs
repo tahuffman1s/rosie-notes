@@ -91,6 +91,8 @@ fn paint_dot(c: &mut tusche::Canvas, p: (i32, i32)) {
 /// The page as a widget, for the tree the screen is drawn from.
 struct PageView {
     strokes: Rc<Vec<Stroke>>,
+    /// Say how to write (on a first page with nothing on it yet).
+    hint: bool,
     r: Rect,
 }
 
@@ -101,9 +103,25 @@ impl Widget<Msg> for PageView {
     fn layout(&mut self, _: &mut WCtx, r: Rect) {
         self.r = r;
     }
-    fn draw(&self, _: &mut WCtx, c: &mut Canvas) {
+    fn draw(&self, cx: &mut WCtx, c: &mut Canvas) {
         let a = tusche::Rect::new(self.r.x, self.r.y, self.r.w, self.r.h);
         tusche_rosie::on(c, |t| paint_page(t, a, &self.strokes));
+        if self.hint {
+            // An empty first page says how to write; the first stroke takes it away.
+            let lines = [
+                "Write on the lines, letter by letter.",
+                "#  a heading          -  a list item          1.  a numbered one",
+                "a box: a task          an empty row: a new paragraph",
+                "underlined: bold          crossed out: struck through",
+            ];
+            let mut y = self.r.y + 7 * PITCH as i32 + 14;
+            for l in lines {
+                let r = Rect::new(self.r.x, y, self.r.w, PITCH);
+                cx.text
+                    .draw(c, l, &BODY.color(INK_3), r, TextAlign::Center, Some(1));
+                y += PITCH as i32;
+            }
+        }
     }
     fn rect(&self) -> Rect {
         self.r
@@ -190,6 +208,7 @@ impl Notes {
             .cross(Cross::Center)
             .padding((4, MARGIN - S, 4, MARGIN));
         let page_view = PageView {
+            hint: strokes.is_empty() && page == 0 && pages == 1 && !undo && !redo,
             strokes: Rc::new(strokes),
             r: Rect::new(0, 0, 0, 0),
         };
@@ -530,10 +549,21 @@ impl Notes {
             }
             let now = started.elapsed().as_millis() as u64;
             let mut panel = tusche_rosie::Display::new(cx, quick);
-            match show.flush_canvas(now, &mut panel, &mut tc).0 {
+            let (flush, stray) = show.flush_canvas(now, &mut panel, &mut tc);
+            match flush {
                 Flush::Sent { .. } | Flush::Full => rough = true,
                 Flush::Rested { .. } => rough = false,
                 Flush::Idle | Flush::Unchanged => {}
+            }
+            // The page is not a whole number of tiles: what is drawn in the strip left
+            // over at its right and lower edge goes to the panel here.
+            if let Some(rect) = stray {
+                use tusche::Panel;
+                let update = tusche::Update {
+                    rect,
+                    mode: tusche::Mode::Mono,
+                };
+                let _ = panel.present(&tc.frame(), &[update]);
             }
             // The controls say what can be undone: drawn again when that changed, between
             // strokes, never under the pen.

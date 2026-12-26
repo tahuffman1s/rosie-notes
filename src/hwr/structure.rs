@@ -267,8 +267,15 @@ pub fn read_with(page: &PageInk, p: &Params, on_line: &mut dyn FnMut(usize)) -> 
             .and_then(|l| l.text.rsplit(' ').next())
             .filter(|w| w.chars().all(|c| c.is_ascii_alphabetic() || c == '\''));
         let mut words = decode::decode(line, pre, fresh, before, p);
-        // "1." or "2)" before more words is the number of an item.
+        // "1." or "2)" before more words is the number of an item. No sentence starts
+        // with "i." or "l.": that is a 1.
         if kind == Kind::Text && words.len() > 1 {
+            if let [c @ ('i' | 'I' | 'l' | '|'), end @ ('.' | ')')] =
+                words[0].text.chars().collect::<Vec<_>>()[..]
+            {
+                let _ = c;
+                words[0].text = format!("1{end}");
+            }
             let first = &words[0].text;
             let digits = first.trim_end_matches(['.', ')']);
             if digits.len() < first.len()
@@ -277,6 +284,14 @@ pub fn read_with(page: &PageInk, p: &Params, on_line: &mut dyn FnMut(usize)) -> 
                 && digits.chars().all(|c| c.is_ascii_digit())
             {
                 kind = Kind::Number(digits.to_string());
+                words.remove(0);
+            }
+        }
+        // A heading whose # was read as text.
+        if kind == Kind::Text && words.len() > 1 {
+            let first = &words[0].text;
+            if first.len() <= 4 && first.chars().all(|c| c == '#') {
+                kind = Kind::Heading(first.len() as u8);
                 words.remove(0);
             }
         }

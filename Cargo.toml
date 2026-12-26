@@ -30,3 +30,8 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# The handwriting classifier is arithmetic in loops: built for speed it reads a page in
+# less than half the time. The rest (the SDK, fonts, text shaping) stays built for size.
+[profile.release.package.rosie-notes]
+opt-level = 3

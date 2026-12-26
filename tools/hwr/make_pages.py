@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pages of handwriting whose text is known, to measure the reader with.
 
-    make_pages.py by_class.zip fonts/ OUT_DIR lines SEED [TEXT_FILE COUNT]
+    make_pages.py by_class.zip fonts/ OUT_DIR lines SEED [TEXT_FILE COUNT [SKIP]]
     make_pages.py by_class.zip fonts/ OUT_DIR notes SEED
 
 The letters and digits are hand-printed ones from NIST Special Database 19, partition
@@ -15,7 +15,8 @@ The writing is real; the way it is set on the page is not: what a person does to
 line (slant, drift, letters that touch) is only imitated. The numbers this gives are an
 upper bound on what a hand on the device gets.
 
-`lines` writes sentences, one paragraph each: the ones below, or COUNT lines of TEXT_FILE.
+`lines` writes sentences, one paragraph each: the ones below, or COUNT lines of TEXT_FILE
+(after its first SKIP, 40 unless given).
 `notes` writes three notes with headings, lists, tasks, a rule, a quotation and marked
 words. OUT_DIR gets NAME.ink (see src/ink.rs) and NAME.md (the Markdown it should be read
 as).
@@ -377,7 +378,8 @@ def main():
     if len(sys.argv) > 6:
         ok = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,'-!?():;")
         text = ''.join(c if c in ok else ' ' for c in open(sys.argv[6]).read())
-        lines = wrap(text)[40:40 + int(sys.argv[7])]
+        skip = int(sys.argv[8]) if len(sys.argv) > 8 else 40
+        lines = wrap(text)[skip:skip + int(sys.argv[7])]
     lines_pages(g, rng, save, lines, seed)
 
 

@@ -126,10 +126,8 @@ fn most_of_it_is_read_right() {
     }
     let share = 100.0 * wrong as f32 / of as f32;
     println!("{wrong} of {of} characters wrong: {share:.1}%");
-    assert!(
-        share < 10.0,
-        "{share:.1}% of the characters were read wrong"
-    );
+    // 2.3% when this was written; a change that doubles it has broken something.
+    assert!(share < 5.0, "{share:.1}% of the characters were read wrong");
 }
 
 #[test]
