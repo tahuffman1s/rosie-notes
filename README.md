@@ -27,7 +27,19 @@ Notes dir: `$EROS_NOTES_DIR`, else `$ROSIE_SIM_ROOT/notes` in the sim, else `$RO
 `docs/screenshots/notes-{list,edit,search,delete-confirm}.png`, from `sim/*.txt` with sample
 data from `sim/make-sample.sh DIR` (`ROSIE_SIM_ROOT=DIR`)..
 
-Build against the local Rosie SDK (cursor keys, `apply_at`, `text_field.cursor`) until its git pin moves.
+## Building and releasing
+
+```
+cargo test
+cargo build --release --target armv7-unknown-linux-musleabihf    # device (toolchain: .cargo/config.toml)
+ROSIE_PLATFORM=sim ROSIE_SIM_SCRIPT=sim/edit.txt ROSIE_SIM_OUT=out.png cargo run
+```
+
+A push to `main` with a new version (`Cargo.toml` and `app.toml`, the same in both) is tested,
+built and released here as `v<version>` by [rosie-apps](https://github.com/tahuffman1s/rosie-apps)'
+shared workflow. Rosie's store, which rosie-apps signs, then takes it over from there.
+
+Licence: AGPL-3.0, like Rosie.
 
 ## Files
 
