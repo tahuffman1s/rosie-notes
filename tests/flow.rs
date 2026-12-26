@@ -61,12 +61,14 @@ fn new_note_typed_saved_listed_and_home_exits() {
         s.extend(tap(x, y, t));
         t += 300;
     };
-    add(&mut s, 765, 148); // + (new note, keyboard open, "# " prefilled)
+    add(&mut s, 765, 148); // + (a new note: the page to write on)
+    add(&mut s, 565, 76); // Type (keyboard open, "# " prefilled)
     for c in "hi".chars() {
         let (x, y) = kb(c);
         add(&mut s, x, y);
     }
-    add(&mut s, 60, 76); // X: save and back to the list
+    add(&mut s, 60, 76); // X: save, and the note as it is read
+    add(&mut s, 60, 76); // X: back to the list
     s.push(vec![Event::Key {
         key: Key::Home,
         down: true,
@@ -96,7 +98,7 @@ fn delete_asks_for_confirmation() {
     // open, More, Delete, then "Keep it": file stays
     let mut s = tap(300, 230, 1000);
     s.extend(tap(714, 148, 1300));
-    s.extend(tap(300, 335, 1600));
+    s.extend(tap(300, 440, 1600));
     s.extend(tap(412, 433, 1900));
     run(root.path(), s);
     // screenshot-independent check of the "Keep it" path
@@ -104,7 +106,7 @@ fn delete_asks_for_confirmation() {
     // open, More, Delete, confirm: gone
     let mut s = tap(300, 230, 1000);
     s.extend(tap(714, 148, 1300));
-    s.extend(tap(300, 335, 1600));
+    s.extend(tap(300, 440, 1600));
     s.extend(tap(412, 337, 1900));
     run(root.path(), s);
     assert!(!d.join("a.md").exists());
@@ -169,7 +171,8 @@ fn hardware_keyboard_types_into_a_new_note() {
         pointers: 0,
         time_ms: 900,
     }]];
-    s.extend(tap(765, 148, 1000)); // + (new note, "# " prefilled)
+    s.extend(tap(765, 148, 1000)); // + (a new note: the page to write on)
+    s.extend(tap(565, 76, 1250)); // Type ("# " prefilled)
     let mut t = 1500;
     // "Hi" with Shift, Enter, "x", Backspace, "yo"
     for (code, ch, shift) in [
@@ -184,7 +187,7 @@ fn hardware_keyboard_types_into_a_new_note() {
         s.push(typed(code, (ch != '\0').then_some(ch), shift, t));
         t += 100;
     }
-    s.extend(tap(60, 76, t)); // X: save and back to the list
+    s.extend(tap(60, 76, t)); // X: save, and the note as it is read
     s.push(vec![Event::Key {
         key: Key::Home,
         down: true,
@@ -193,4 +196,153 @@ fn hardware_keyboard_types_into_a_new_note() {
     assert_eq!(run(root.path(), s), 0);
     let text = fs::read_to_string(root.path().join("notes/Hi.md")).unwrap();
     assert_eq!(text, "# Hi\nyo");
+}
+
+/// A finger drawn from one point through the others.
+fn stroke(points: &[(i32, i32)], t: u64) -> Vec<Vec<Event>> {
+    let n = points.len();
+    points
+        .iter()
+        .enumerate()
+        .map(|(i, &(x, y))| {
+            let phase = match i {
+                0 => TouchPhase::Down,
+                i if i + 1 == n => TouchPhase::Up,
+                _ => TouchPhase::Move,
+            };
+            vec![Event::Touch {
+                id: 0,
+                phase,
+                x,
+                y,
+                time_ms: t + 10 * i as u64,
+            }]
+        })
+        .collect()
+}
+
+fn home(t: u64) -> Vec<Event> {
+    vec![Event::Key {
+        key: Key::Home,
+        down: true,
+        time_ms: t,
+    }]
+}
+
+fn ink_of(root: &std::path::Path, note: &str) -> rosie_notes::ink::Ink {
+    let text = fs::read_to_string(root.join(format!("notes/.{note}.ink"))).unwrap();
+    rosie_notes::ink::Ink::from_text(&text).unwrap()
+}
+
+#[test]
+fn handwriting_is_kept_with_eraser_undo_and_pages() {
+    let root = tempfile::tempdir().unwrap();
+    let mut s = tap(765, 148, 1000); // +
+    s.extend(stroke(&[(100, 300), (200, 310), (300, 300)], 1300));
+    s.extend(stroke(&[(100, 500), (200, 510), (300, 500)], 1600));
+    s.extend(tap(400, 700, 1900)); // a dot
+    s.extend(tap(358, 148, 2200)); // Eraser
+    s.extend(stroke(&[(200, 250), (200, 300), (200, 350)], 2500)); // across the first stroke
+    s.extend(tap(145, 148, 2800)); // Pen
+    s.extend(tap(765, 148, 3100)); // the next page
+    s.extend(stroke(&[(50, 400), (90, 440), (50, 480)], 3400));
+    s.extend(stroke(&[(500, 400), (590, 440)], 3700));
+    s.extend(tap(500, 148, 4000)); // Undo: the last stroke goes
+    s.push(home(4500));
+    assert_eq!(run(root.path(), s), 0);
+    // A note of handwriting alone is kept under a name of its own, with no text yet.
+    assert_eq!(fs::read_to_string(root.path().join("notes/Handwriting.md")).unwrap(), "");
+    let ink = ink_of(root.path(), "Handwriting.md");
+    assert_eq!(ink.pages.len(), 2);
+    let first: Vec<usize> = ink.pages[0].strokes.iter().map(|s| s.pts.len()).collect();
+    assert_eq!(first, vec![3, 1]);
+    // page coordinates: the page starts under the tools
+    assert_eq!(ink.pages[0].strokes[0].pts[0], (100, 500 - 184));
+    assert_eq!(ink.pages[1].strokes.len(), 1);
+    assert_eq!(ink.pages[1].strokes[0].pts, vec![(50, 216), (90, 256), (50, 296)]);
+}
+
+#[test]
+fn an_empty_page_leaves_nothing_behind() {
+    let root = tempfile::tempdir().unwrap();
+    let mut s = tap(765, 148, 1000); // +
+    s.extend(stroke(&[(100, 300), (300, 300)], 1300));
+    s.extend(tap(500, 148, 1600)); // Undo
+    s.extend(tap(700, 76, 1900)); // Convert: nothing is written, the page stays
+    s.extend(tap(60, 76, 2200)); // X
+    s.push(home(2600));
+    assert_eq!(run(root.path(), s), 0);
+    assert_eq!(fs::read_dir(root.path().join("notes")).unwrap().count(), 0);
+}
+
+#[test]
+fn handwriting_becomes_markdown_in_the_note() {
+    let root = tempfile::tempdir().unwrap();
+    let d = root.path().join("notes");
+    fs::create_dir_all(&d).unwrap();
+    fs::write(d.join("Plans.md"), "# Plans\n\nSome text.").unwrap();
+    fs::write(d.join(".Plans.md.ink"), include_str!("fixtures/note-list.ink")).unwrap();
+    let mut s = tap(300, 230, 1000); // open: the note as it is read
+    s.extend(tap(300, 220, 1300)); // "Handwriting not yet turned into text"
+    s.extend(tap(700, 76, 1600)); // Convert
+    s.extend(tap(600, 1155, 1900)); // Add to note
+    s.push(home(2400));
+    assert_eq!(run(root.path(), s), 0);
+    let text = fs::read_to_string(d.join("Plans.md")).unwrap();
+    let (old, new) = text.split_at("# Plans\n\nSome text.\n\n".len());
+    assert_eq!(old, "# Plans\n\nSome text.\n\n");
+    // What the page says is checked in tests/hwr.rs; here, that it arrived as Markdown.
+    let lines: Vec<&str> = new.lines().collect();
+    assert!(lines[0].starts_with("# "), "{new}");
+    assert_eq!(lines.iter().filter(|l| l.starts_with("- ")).count(), 4, "{new}");
+    assert_eq!(lines.iter().filter(|l| l.starts_with("    - ")).count(), 2, "{new}");
+    assert!(lines.iter().any(|l| l.starts_with("- [x] ")) && lines.iter().any(|l| l.starts_with("- [ ] ")), "{new}");
+    // and the handwriting is gone
+    assert!(!d.join(".Plans.md.ink").exists());
+}
+
+#[test]
+fn back_from_the_review_keeps_the_handwriting() {
+    let root = tempfile::tempdir().unwrap();
+    let d = root.path().join("notes");
+    fs::create_dir_all(&d).unwrap();
+    fs::write(d.join("Plans.md"), "# Plans").unwrap();
+    let ink = include_str!("fixtures/note-marks.ink");
+    fs::write(d.join(".Plans.md.ink"), ink).unwrap();
+    let mut s = tap(300, 230, 1000);
+    s.extend(tap(170, 148, 1300)); // Write
+    s.extend(tap(700, 76, 1600)); // Convert
+    s.extend(tap(220, 1155, 1900)); // Back to handwriting
+    s.extend(tap(60, 76, 2200)); // X: the note
+    s.push(home(2600));
+    assert_eq!(run(root.path(), s), 0);
+    assert_eq!(fs::read_to_string(d.join("Plans.md")).unwrap(), "# Plans");
+    assert_eq!(fs::read_to_string(d.join(".Plans.md.ink")).unwrap(), ink);
+}
+
+#[test]
+fn a_task_is_ticked_where_the_note_is_read() {
+    let root = tempfile::tempdir().unwrap();
+    let d = root.path().join("notes");
+    fs::create_dir_all(&d).unwrap();
+    fs::write(d.join("a.md"), "# List\n\n- [ ] milk\n- [x] eggs\n").unwrap();
+    let mut s = tap(300, 230, 1000); // open
+    s.extend(tap(300, 282, 1300)); // the first task
+    s.push(home(1700));
+    assert_eq!(run(root.path(), s), 0);
+    assert_eq!(fs::read_to_string(d.join("a.md")).unwrap(), "# List\n\n- [x] milk\n- [x] eggs\n");
+}
+
+#[test]
+fn spelling_is_put_right_from_the_menu() {
+    let root = tempfile::tempdir().unwrap();
+    let d = root.path().join("notes");
+    fs::create_dir_all(&d).unwrap();
+    fs::write(d.join("a.md"), "# Tomorow\n\nRecieve the parcel.").unwrap();
+    let mut s = tap(300, 230, 1000); // open
+    s.extend(tap(714, 148, 1300)); // More
+    s.extend(tap(300, 250, 1600)); // Check spelling
+    s.push(home(2000));
+    assert_eq!(run(root.path(), s), 0);
+    assert_eq!(fs::read_to_string(d.join("a.md")).unwrap(), "# Tomorrow\n\nReceive the parcel.");
 }

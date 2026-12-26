@@ -349,7 +349,54 @@ impl NoteStore {
         }
         let to = Self::unique(&dir, &base, &ext);
         fs::rename(&from, &to)?;
+        // The note's handwriting goes with it.
+        let ink = Self::ink_file(&from);
+        if ink.is_file() {
+            let _ = fs::rename(&ink, Self::ink_file(&to));
+        }
         Ok(self.rel_of(&to))
+    }
+
+    /// Where a note's handwriting is kept: a hidden file beside it, `.<name>.ink`.
+    fn ink_file(note: &Path) -> PathBuf {
+        let name = note
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        note.with_file_name(format!(".{name}.ink"))
+    }
+
+    /// Whether the note has handwriting that was not turned into text yet.
+    pub fn has_ink(&self, rel: &str) -> bool {
+        self.resolve(rel).is_ok_and(|p| Self::ink_file(&p).is_file())
+    }
+
+    /// The note's handwriting as it was saved (see `ink::Ink::to_text`), if it has any.
+    pub fn read_ink(&self, rel: &str) -> Option<String> {
+        let p = self.resolve(rel).ok()?;
+        fs::read_to_string(Self::ink_file(&p)).ok()
+    }
+
+    /// Keep the note's handwriting (atomically); `None` removes it.
+    pub fn save_ink(&self, rel: &str, ink: Option<&str>) -> Result<()> {
+        let path = Self::ink_file(&self.resolve(rel)?);
+        let Some(text) = ink else {
+            return match fs::remove_file(&path) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e.into()),
+                _ => Ok(()),
+            };
+        };
+        let tmp = path.with_extension("ink.tmp");
+        let res = (|| -> io::Result<()> {
+            let mut f = fs::File::create(&tmp)?;
+            f.write_all(text.as_bytes())?;
+            f.sync_all()?;
+            fs::rename(&tmp, &path)
+        })();
+        if res.is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
+        Ok(res?)
     }
 
     pub fn delete(&self, rel: &str) -> Result<()> {
@@ -357,6 +404,7 @@ impl NoteStore {
         if !p.is_file() {
             return Err(StoreError::NotFound(rel.to_string()));
         }
+        let _ = fs::remove_file(Self::ink_file(&p));
         fs::remove_file(p)?;
         Ok(())
     }
@@ -510,5 +558,26 @@ mod tests {
         s.ensure_root().unwrap();
         fs::write(s.root().join("b.txt"), [0x68, 0xff, 0x69]).unwrap();
         assert_eq!(s.read("b.txt").unwrap(), "h\u{fffd}i");
+    }
+
+    #[test]
+    fn handwriting_follows_its_note() {
+        let (_d, s) = store();
+        let p = s.create("Plan", "md", None, "# Plan").unwrap();
+        assert!(!s.has_ink(&p));
+        assert!(s.read_ink(&p).is_none());
+        s.save_ink(&p, Some("ink 1 10 10 5\npage\n")).unwrap();
+        assert!(s.has_ink(&p));
+        // hidden: not a note of its own
+        assert_eq!(s.list(Sort::Title).unwrap().len(), 1);
+        let q = s.rename(&p, "Plan B").unwrap();
+        assert!(!s.has_ink(&p));
+        assert_eq!(s.read_ink(&q).unwrap(), "ink 1 10 10 5\npage\n");
+        s.save_ink(&q, None).unwrap();
+        s.save_ink(&q, None).unwrap();
+        assert!(!s.has_ink(&q));
+        s.save_ink(&q, Some("x")).unwrap();
+        s.delete(&q).unwrap();
+        assert_eq!(fs::read_dir(s.root()).unwrap().count(), 0);
     }
 }

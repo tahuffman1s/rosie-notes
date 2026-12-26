@@ -479,6 +479,8 @@ dependencies = [
  "png 0.17.16",
  "rosie-app",
  "tempfile",
+ "tusche",
+ "tusche-rosie",
 ]
 
 [[package]]
@@ -786,6 +788,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 dependencies = [
  "core_maths",
+]
+
+[[package]]
+name = "tusche"
+version = "0.3.0"
+source = "git+https://github.com/tahuffman1s/tusche?rev=2d0c7e7#2d0c7e71e119e0bb8441ece662c8b405b64ab0f1"
+
+[[package]]
+name = "tusche-rosie"
+version = "0.3.0"
+source = "git+https://github.com/tahuffman1s/rosie-sdk?rev=abc613b42f15#abc613b42f15ee5c07c373ee278fb4417dfc689b"
+dependencies = [
+ "rosie-app",
+ "tusche",
 ]
 
 [[package]]

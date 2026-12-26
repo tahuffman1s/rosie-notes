@@ -15,6 +15,10 @@ path = "src/main.rs"
 [dependencies]
 # The Rosie SDK, pinned to a commit.
 rosie-app = { git = "https://github.com/tahuffman1s/rosie-sdk", rev = "abc613b42f15" }
+# Tusche, the dot renderer the handwriting is drawn with, and Rosie's display as its panel.
+# The commit of Tusche is the one the SDK names.
+tusche-rosie = { git = "https://github.com/tahuffman1s/rosie-sdk", rev = "abc613b42f15" }
+tusche = { git = "https://github.com/tahuffman1s/tusche", rev = "2d0c7e7" }
 
 [dev-dependencies]
 png = "0.17"

@@ -2,8 +2,12 @@
 
 pub mod buffer;
 pub mod editor;
+pub mod hwr;
+pub mod ink;
 pub mod markdown;
+pub mod mdview;
 pub mod search;
+pub mod spell;
 pub mod store;
 pub mod ui;
 pub mod wrap;
