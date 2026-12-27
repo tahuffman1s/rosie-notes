@@ -1,6 +1,6 @@
 id = "eros.notes"
 name = "Notes"
-version = "0.3.1"
+version = "0.3.2"
 description = "Notes written by hand or typed. Handwriting is read into Markdown on the device."
 author = "eros"
 exec = "bin/notes"
