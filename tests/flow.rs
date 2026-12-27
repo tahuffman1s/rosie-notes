@@ -1,8 +1,12 @@
 use rosie_app::rosie_platform::sim::headless_in;
-use rosie_app::rosie_platform::{Event, Key, TouchPhase};
+use rosie_app::rosie_platform::{
+    Display, DisplayCaps, Event, Frame, Input, Key, Rect, Refresh, TouchPhase, Waveform,
+};
 use rosie_app::{run_with, AppEnv};
 use rosie_notes::ui::Notes;
+use std::cell::RefCell;
 use std::fs;
+use std::rc::Rc;
 
 fn tap(x: i32, y: i32, t: u64) -> Vec<Vec<Event>> {
     let e = |phase, time_ms| {
@@ -401,4 +405,93 @@ fn ink_at_the_edge_of_the_page_reaches_the_panel() {
         |x: usize, y: usize| buf[y * info.line_size + x * info.line_size / info.width as usize];
     assert!(px(822, 500) < 64, "the stroke is on the panel");
     assert!(px(700, 500) > 200, "and nothing where nothing was drawn");
+}
+
+/// The simulated display with a direct mode. Keeps what it is asked to show while somebody
+/// writes (Notes keeps the panel ready then).
+struct Direct {
+    inner: Box<dyn Display>,
+    writing: bool,
+    shown: Rc<RefCell<Vec<Refresh>>>,
+}
+
+impl Display for Direct {
+    fn size(&self) -> (u32, u32) {
+        self.inner.size()
+    }
+    fn dpi(&self) -> u32 {
+        self.inner.dpi()
+    }
+    fn present(&mut self, frame: &Frame, refresh: &[Refresh]) -> std::io::Result<()> {
+        if self.writing {
+            self.shown.borrow_mut().extend_from_slice(refresh);
+        }
+        self.inner.present(frame, refresh)
+    }
+    fn game_mode(&mut self, on: bool) {
+        self.writing = on;
+    }
+    fn wait_idle(&mut self, timeout: std::time::Duration) -> std::io::Result<()> {
+        self.inner.wait_idle(timeout)
+    }
+    fn caps(&mut self) -> DisplayCaps {
+        DisplayCaps {
+            direct: true,
+            ..self.inner.caps()
+        }
+    }
+}
+
+/// The script at the pace of a finger.
+struct Slowly(Box<dyn Input>);
+
+impl Input for Slowly {
+    fn poll(&mut self, t: Option<std::time::Duration>) -> std::io::Result<Vec<Event>> {
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        self.0.poll(t)
+    }
+}
+
+#[test]
+fn ink_at_the_edges_is_as_quick_as_anywhere() {
+    let root = tempfile::tempdir().unwrap();
+    let (mut p, h) = headless_in(root.path());
+    let shown = Rc::new(RefCell::new(Vec::new()));
+    p.display = Box::new(Direct {
+        inner: p.display,
+        writing: false,
+        shown: shown.clone(),
+    });
+    p.input = Box::new(Slowly(p.input));
+    let mut s = tap(765, 148, 1000); // +
+    let right: Vec<_> = (0..8).map(|i| (822, 400 + i * 20)).collect();
+    let low: Vec<_> = (0..8).map(|i| (300 + i * 20, 1197)).collect();
+    s.extend(stroke(&right, 1300));
+    s.extend(stroke(&low, 1600));
+    s.push(home(2000));
+    h.borrow_mut().script = s.into();
+    let env = env_clone(root.path());
+    assert_eq!(
+        run_with(Notes::new(env), p, env_clone(root.path())).unwrap(),
+        0
+    );
+    let (page, edges) = (
+        Rect::new(0, 184, 825, 1016),
+        [Rect::new(820, 400, 5, 140), Rect::new(300, 1192, 140, 8)],
+    );
+    let shown = shown.borrow();
+    for edge in edges {
+        let quick: Vec<&Refresh> = shown
+            .iter()
+            .filter(|r| !r.rect.intersect(&edge).is_empty())
+            .filter(|r| !matches!(r.waveform, Waveform::Gl16 | Waveform::Gc16))
+            .collect();
+        // The pen is followed, all the way in the direct mode, and the tools above the page
+        // are left alone.
+        assert!(quick.len() >= 4, "{quick:?}");
+        for r in quick {
+            assert_eq!(r.waveform, Waveform::Direct, "{r:?}");
+            assert_eq!(r.rect.intersect(&page), r.rect, "{r:?}");
+        }
+    }
 }

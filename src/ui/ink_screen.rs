@@ -32,7 +32,8 @@ pub const PITCH: u32 = 84;
 const PEN: u32 = 3;
 /// How near the eraser must come to a stroke.
 const ERASER: i32 = 14;
-const TILE: u32 = 24;
+/// The side of the tiles the panel is given: 33 of them across the reader's 825 dots.
+const TILE: u32 = 25;
 /// A touch on a control that moves further than this is not a tap.
 const SLOP: i32 = 24;
 /// The panel is kept ready to draw for this long after the last touch.
@@ -47,6 +48,13 @@ pub enum Tool {
 /// The writing area on a screen of this size.
 pub fn area(size: (u32, u32)) -> Rect {
     Rect::new(0, INK_TOP, size.0, size.1.saturating_sub(INK_TOP as u32))
+}
+
+/// The tiles that hold the page `a`. They end where the page ends below and begin a little
+/// above it, under the tools, so that every line of the page is in one.
+fn tiled(a: Rect) -> tusche::Rect {
+    let h = a.h.div_ceil(TILE) * TILE;
+    tusche::Rect::new(a.x, a.bottom() - h as i32, a.w, h)
 }
 
 /// An empty page for a screen of this size.
@@ -405,7 +413,8 @@ impl Notes {
         let a = area(size);
         let ta = tusche::Rect::new(a.x, a.y, a.w, a.h);
         let mut tc = tusche::Canvas::with_pixels(c.pixels, size.0 as usize);
-        tc.set_tiles(ta, TILE);
+        let tiles = tiled(a);
+        tc.set_tiles(tiles, TILE);
         let opts = Options {
             rest: Some(Rest {
                 still_ms: 900,
@@ -415,7 +424,8 @@ impl Notes {
         };
         // New ink only ever turns dots that stood still, so a tile may go out again at
         // once: the pen is followed as closely as the panel allows.
-        let mut show = Presenter::new(ta, TILE, Pace::looks(&Profile::default(), 50), opts);
+        let mut show = Presenter::new(tiles, TILE, Pace::looks(&Profile::default(), 50), opts);
+        show.set_clip(Some(ta));
         show.redrawn(&tc.frame());
         let quick = tusche_rosie::quickest(cx);
         let sim = cx.platform_mut().name == "sim";
@@ -555,14 +565,16 @@ impl Notes {
                 Flush::Rested { .. } => rough = false,
                 Flush::Idle | Flush::Unchanged => {}
             }
-            // The page is not a whole number of tiles: what is drawn in the strip left
-            // over at its right and lower edge goes to the panel here.
+            // On a screen that is not a whole number of tiles across, what is drawn in the
+            // strip left over at its right edge goes to the panel here.
             if let Some(rect) = stray {
-                use tusche::Panel;
-                let update = tusche::Update {
-                    rect,
-                    mode: tusche::Mode::Mono,
+                use tusche::{Mode, Panel};
+                let mode = if panel.supports(Mode::Direct) {
+                    Mode::Direct
+                } else {
+                    Mode::Mono
                 };
+                let update = tusche::Update { rect, mode };
                 let _ = panel.present(&tc.frame(), &[update]);
             }
             // The controls say what can be undone: drawn again when that changed, between
