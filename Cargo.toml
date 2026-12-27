@@ -1,6 +1,6 @@
 [package]
 name = "rosie-notes"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/tahuffman1s/rosie-notes"
@@ -14,11 +14,11 @@ path = "src/main.rs"
 
 [dependencies]
 # The Rosie SDK, pinned to a commit.
-rosie-app = { git = "https://github.com/tahuffman1s/rosie-sdk", rev = "abc613b42f15" }
+rosie-app = { git = "https://github.com/tahuffman1s/rosie-sdk", rev = "afeb5b057cae" }
 # Tusche, the dot renderer the handwriting is drawn with, and Rosie's display as its panel.
 # The commit of Tusche is the one the SDK names.
-tusche-rosie = { git = "https://github.com/tahuffman1s/rosie-sdk", rev = "abc613b42f15" }
-tusche = { git = "https://github.com/tahuffman1s/tusche", rev = "2d0c7e7" }
+tusche-rosie = { git = "https://github.com/tahuffman1s/rosie-sdk", rev = "afeb5b057cae" }
+tusche = { git = "https://github.com/tahuffman1s/tusche", rev = "883b5fc" }
 
 [dev-dependencies]
 png = "0.17"
